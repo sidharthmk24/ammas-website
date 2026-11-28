@@ -11,7 +11,7 @@ import {
   signInWithGoogle,
   signUpWithEmail,
 } from "@/app/lib/firebase-client";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { categories, formatPrice, productById, products, type PantryProduct } from "./data";
 import { useShop } from "./shop-context";
 import styles from "./shop.module.css";
@@ -690,15 +690,26 @@ export function LoginModal() {
   );
 }
 
-export function ShopChrome({ children, homeHref }: { children: ReactNode; homeHref?: string }) {
+function ChromeHeader({ homeHref }: { homeHref?: string }) {
   const pathname = usePathname();
-  const useMainSiteChrome = pathname === "/shop/all";
+  return pathname === "/shop/all" ? <SiteHeader /> : <ShopHeader homeHref={homeHref} />;
+}
 
+function ChromeFooter({ homeHref }: { homeHref?: string }) {
+  const pathname = usePathname();
+  return pathname === "/shop/all" ? <SiteFooter /> : <ShopFooter homeHref={homeHref} />;
+}
+
+export function ShopChrome({ children, homeHref }: { children: ReactNode; homeHref?: string }) {
   return (
     <div className={styles.shopRoot}>
-      {useMainSiteChrome ? <SiteHeader /> : <ShopHeader homeHref={homeHref} />}
+      <Suspense fallback={<ShopHeader homeHref={homeHref} />}>
+        <ChromeHeader homeHref={homeHref} />
+      </Suspense>
       <main className={styles.shopMain}>{children}</main>
-      {useMainSiteChrome ? <SiteFooter /> : <ShopFooter homeHref={homeHref} />}
+      <Suspense fallback={<ShopFooter homeHref={homeHref} />}>
+        <ChromeFooter homeHref={homeHref} />
+      </Suspense>
       <LoginModal />
     </div>
   );
