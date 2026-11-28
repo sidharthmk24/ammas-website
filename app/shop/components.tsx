@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
+import {
+  formatFirebaseAuthError,
+  signInWithEmail,
+  signInWithGoogle,
+  signUpWithEmail,
+} from "@/app/lib/firebase-client";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { categories, formatPrice, productById, products, type PantryProduct } from "./data";
 import { useShop } from "./shop-context";
@@ -487,18 +493,16 @@ export function ShopFooter({ homeHref }: { homeHref?: string }) {
 
 export function LoginModal() {
   const { loginModalOpen, closeLoginModal, login, isAuthenticated } = useShop();
-  const [identifier, setIdentifier] = useState("");
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [step, setStep] = useState<"id" | "otp">("id");
-  const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (loginModalOpen) {
-      setStep("id");
-      setOtp("");
       setError("");
       const timer = window.setTimeout(() => inputRef.current?.focus(), 80);
       return () => window.clearTimeout(timer);
@@ -517,72 +521,44 @@ export function LoginModal() {
 
   if (!loginModalOpen || isAuthenticated) return null;
 
-  async function handleSendOtp(e: FormEvent) {
+  async function handleEmailAuth(e: FormEvent) {
     e.preventDefault();
-    const clean = identifier.trim();
-    if (!clean) {
-      setError("Please enter your mobile number or email address.");
-      return;
-    }
-    const isEmail = clean.includes("@");
-    const isPhone = clean.replace(/\D/g, "").length >= 10;
-    if (!isEmail && !isPhone) {
-      setError("Please enter a valid 10-digit mobile number or email address.");
+    if (!email.trim() || !password) {
+      setError("Please enter your email and password.");
       return;
     }
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: clean }),
+      const user =
+        mode === "signup"
+          ? await signUpWithEmail(email, password, name)
+          : await signInWithEmail(email, password);
+      login({
+        identifier: user.email || email,
+        name: user.displayName || name || undefined,
       });
-      const data = await res.json();
-      if (data.success) {
-        setStep("otp");
-        if (data.verificationCode) {
-          setOtp(data.verificationCode);
-        }
-      } else {
-        setError(data.error || "Failed to send verification code.");
-      }
-    } catch {
-      setError("Network error while sending verification code.");
+    } catch (err) {
+      setError(formatFirebaseAuthError(err));
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleVerifyOtp(e: FormEvent) {
-    e.preventDefault();
-    if (!otp.trim()) {
-      setError("Please enter the verification code.");
-      return;
-    }
-    setLoading(true);
+  async function handleGoogleAuth() {
     setError("");
+    setLoading(true);
     try {
-      const res = await fetch("/api/auth/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: identifier, code: otp, name }),
+      const user = await signInWithGoogle();
+      login({
+        identifier: user.email || "Google User",
+        name: user.displayName || undefined,
       });
-      const data = await res.json();
-      if (data.success) {
-        login({ identifier, name });
-      } else {
-        setError(data.error || "Invalid or expired verification code.");
-      }
-    } catch {
-      setError("Failed to verify code.");
+    } catch (err) {
+      setError(formatFirebaseAuthError(err));
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleQuickDemo(demoName: string, demoId: string) {
-    login({ identifier: demoId, name: demoName });
   }
 
   return (
@@ -606,27 +582,55 @@ export function LoginModal() {
         <div className={styles.loginModalHeader}>
           <span className={styles.loginModalBadge}>From Amma’s kitchen</span>
           <h2 id="login-modal-title">
-            {step === "id" ? "Sign in to your kitchen" : "Enter verification code"}
+            {mode === "signin" ? "Sign in to your kitchen" : "Create your kitchen account"}
           </h2>
           <p>
-            {step === "id"
-              ? "Access your live spice dispatches, previous orders, and kitchen pantry favourites."
-              : `We sent a quick 4-digit code to ${identifier}. Enter it below to step into your pantry.`}
+            Access your live spice dispatches, previous orders, and kitchen pantry favourites.
           </p>
         </div>
 
-        {step === "id" ? (
-          <form className={styles.loginModalForm} onSubmit={handleSendOtp}>
+        <div className={styles.loginModalForm}>
+          <button
+            type="button"
+            className={styles.googleAuthBtn}
+            onClick={handleGoogleAuth}
+            disabled={loading}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z" />
+              <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.9-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z" />
+              <path fill="#FBBC05" d="M5.2 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z" />
+              <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c.9-2.9 3.6-5 6.8-5z" />
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <div className={styles.authDivider}><span>or with email</span></div>
+
+          <form className={styles.loginModalForm} onSubmit={handleEmailAuth}>
+            {mode === "signup" && (
+              <label className={styles.loginLabel}>
+                <span>Your name</span>
+                <input
+                  type="text"
+                  autoComplete="name"
+                  placeholder="How shall Amma call you?"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+
             <label className={styles.loginLabel}>
-              <span>Mobile number or Email address</span>
+              <span>Email address</span>
               <input
                 ref={inputRef}
-                type="text"
-                autoComplete="username"
-                placeholder="e.g. 98765 43210 or name@gmail.com"
-                value={identifier}
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
                 onChange={(e) => {
-                  setIdentifier(e.target.value);
+                  setEmail(e.target.value);
                   setError("");
                 }}
                 required
@@ -634,13 +638,17 @@ export function LoginModal() {
             </label>
 
             <label className={styles.loginLabel}>
-              <span>Your name <small>(optional)</small></span>
+              <span>Password</span>
               <input
-                type="text"
-                autoComplete="name"
-                placeholder="How shall Amma call you?"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                placeholder={mode === "signup" ? "At least 6 characters" : "Enter your password"}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError("");
+                }}
+                required
               />
             </label>
 
@@ -652,77 +660,31 @@ export function LoginModal() {
               disabled={loading}
               style={{ width: "100%", justifyContent: "center" }}
             >
-              {loading ? "Sending code..." : "Continue to Amma’s kitchen"} <ShopIcon name="arrow" />
-            </button>
-
-            <div className={styles.loginDemoSection}>
-              <span className={styles.loginDemoLabel}>Quick preview sign-in:</span>
-              <div className={styles.loginDemoChips}>
-                <button
-                  type="button"
-                  className={styles.loginDemoChip}
-                  onClick={() => handleQuickDemo("Priya Raman", "98401 23456")}
-                >
-                  Sign in as Priya
-                </button>
-                <button
-                  type="button"
-                  className={styles.loginDemoChip}
-                  onClick={() => handleQuickDemo("Karthik S.", "karthik@example.com")}
-                >
-                  Sign in as Karthik
-                </button>
-              </div>
-            </div>
-
-            <p className={styles.loginTrustNote}>
-              <span>🔒</span> We keep your details private for delivery updates and recipes only.
-            </p>
-          </form>
-        ) : (
-          <form className={styles.loginModalForm} onSubmit={handleVerifyOtp}>
-            <label className={styles.loginLabel}>
-              <span>4-digit verification code</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="Enter 4-digit OTP"
-                value={otp}
-                onChange={(e) => {
-                  setOtp(e.target.value);
-                  setError("");
-                }}
-                autoFocus
-                required
-              />
-              <small className={styles.loginOtpHint}>
-                Test code is pre-filled: <strong>1234</strong>
-              </small>
-            </label>
-
-            {error && <p className={styles.loginError} role="alert">{error}</p>}
-
-            <button
-              type="submit"
-              className={styles.buttonPrimary}
-              style={{ width: "100%", justifyContent: "center" }}
-            >
-              Verify & Sign in <ShopIcon name="check" />
+              {loading
+                ? "Please wait..."
+                : mode === "signin"
+                ? "Sign in with Email"
+                : "Create Account"} <ShopIcon name="arrow" />
             </button>
 
             <button
               type="button"
               className={styles.loginBackLink}
               onClick={() => {
-                setStep("id");
+                setMode(mode === "signin" ? "signup" : "signin");
                 setError("");
               }}
             >
-              ← Use a different mobile or email
+              {mode === "signin"
+                ? "New to Amma’s Recipes? Create an account"
+                : "Already have an account? Sign in"}
             </button>
+
+            <p className={styles.loginTrustNote}>
+              <span>🔒</span> Secured by Firebase Authentication. We keep your details private.
+            </p>
           </form>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -888,7 +850,7 @@ export function ShopHomePage() {
 }
 
 export function CatalogPage({ slug, query = "" }: { slug: string; query?: string }) {
-  const { servicePin, saveServicePin } = useShop();
+  const { servicePin, saveServicePin, products: liveProducts } = useShop();
   const [sort, setSort] = useState("featured");
   const [activeCategory, setActiveCategory] = useState("All");
   const [priceBand, setPriceBand] = useState("any");
@@ -912,7 +874,7 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
 
   const visibleProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const selected = products.filter((product) => {
+    const selected = liveProducts.filter((product) => {
       const matchesCollection = slug === "all" || product.category.toLowerCase() === collection.name.toLowerCase();
       const matchesCategory = activeCategory === "All" || product.category === activeCategory;
       const matchesQuery = !normalizedQuery || (product.name + " " + product.shortName + " " + product.description + " " + product.category + " " + product.ingredients).toLowerCase().includes(normalizedQuery);
@@ -930,7 +892,7 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
     if (sort === "price-low") return selected.sort((a, b) => a.price - b.price);
     if (sort === "price-high") return selected.sort((a, b) => b.price - a.price);
     return selected;
-  }, [slug, collection.name, activeCategory, priceBand, packFilters, originFilters, query, sort]);
+  }, [slug, collection.name, activeCategory, priceBand, packFilters, originFilters, query, sort, liveProducts]);
   const heading = query ? "A few good things for “" + query + "”" : collection.name;
   const priceLabels: Record<string, string> = { "under-100": "Under ₹100", "100-149": "₹100–₹149", "150-plus": "₹150 & above" };
   const originLabels: Record<string, string> = { coastal: "Coastal Karnataka", everyday: "Everyday kitchen" };
@@ -1106,8 +1068,8 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
 }
 
 export function ProductPage({ productId }: { productId: string }) {
-  const product = productById(productId);
-  const { addToCart, wishlist, toggleWishlist, servicePin, saveServicePin } = useShop();
+  const { addToCart, wishlist, toggleWishlist, servicePin, saveServicePin, getProduct, products: liveProducts } = useShop();
+  const product = getProduct(productId);
   const router = useRouter();
   const [packSize, setPackSize] = useState(product?.packSizes[1].label ?? "500 g");
   const [quantity, setQuantity] = useState(1);
@@ -1118,8 +1080,8 @@ export function ProductPage({ productId }: { productId: string }) {
   const [originOpen, setOriginOpen] = useState(false);
   const [added, setAdded] = useState(false);
   const [animatingAdd, setAnimatingAdd] = useState(false);
-  const otherProducts = products.filter((item) => item.id !== productId);
-  const initialRelated = product ? products.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)) : [];
+  const otherProducts = liveProducts.filter((item) => item.id !== productId);
+  const initialRelated = product ? liveProducts.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)) : [];
   const [compareTwoId, setCompareTwoId] = useState(initialRelated[0]?.id ?? otherProducts[0]?.id ?? productId);
   const [compareThreeId, setCompareThreeId] = useState(initialRelated[1]?.id ?? otherProducts[1]?.id ?? otherProducts[0]?.id ?? productId);
 
@@ -1137,9 +1099,9 @@ export function ProductPage({ productId }: { productId: string }) {
 
   if (!product) return null;
   const selectedPack = product.packSizes.find((pack) => pack.label === packSize) ?? product.packSizes[1];
-  const related = products.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)).slice(0, 3);
-  const compareTwo = productById(compareTwoId) ?? product;
-  const compareThree = productById(compareThreeId) ?? product;
+  const related = liveProducts.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)).slice(0, 3);
+  const compareTwo = getProduct(compareTwoId) ?? product;
+  const compareThree = getProduct(compareThreeId) ?? product;
   const compareColumns = [product, compareTwo, compareThree];
   const packLabels = ["250 g", "500 g", "1 kg"];
 
@@ -1332,7 +1294,7 @@ export function ProductPage({ productId }: { productId: string }) {
           </div>
         </section> */}
 
-        {products.length > 1 && <section className={styles.productCompare} aria-label="Compare pantry favourites">
+        {liveProducts.length > 1 && <section className={styles.productCompare} aria-label="Compare pantry favourites">
           <h2>A quick pantry comparison</h2>
           <div className={styles.compareScroll} role="region" aria-label="Product and pack size comparison" tabIndex={0}>
             <table>
@@ -1352,7 +1314,7 @@ export function ProductPage({ productId }: { productId: string }) {
                         value={compareTwo.id}
                         onChange={(event) => setCompareTwoId(event.target.value)}
                       >
-                        {products.map((item) => (
+                        {liveProducts.map((item) => (
                           <option key={item.id} value={item.id}>{item.name}</option>
                         ))}
                       </select>
@@ -1367,7 +1329,7 @@ export function ProductPage({ productId }: { productId: string }) {
                         value={compareThree.id}
                         onChange={(event) => setCompareThreeId(event.target.value)}
                       >
-                        {products.map((item) => (
+                        {liveProducts.map((item) => (
                           <option key={item.id} value={item.id}>{item.name}</option>
                         ))}
                       </select>

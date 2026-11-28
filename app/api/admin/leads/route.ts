@@ -1,59 +1,91 @@
-import { NextResponse } from "next/server";
-import { fetchAllLeads, updateLeadStatus, removeLead, saveNewLead } from "@/app/lib/admin-store";
-import type { DbLead } from "@/app/lib/supabase";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/app/lib/admin-auth";
+import { createLead, deleteLead, getLeads, updateLeadStatus } from "@/app/lib/admin-store";
+import type { DbLead } from "@/app/lib/admin-types";
 
 export async function GET() {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   try {
-    const leads = await fetchAllLeads();
-    return NextResponse.json({ success: true, leads });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to load leads" }, { status: 500 });
+    const leads = await getLeads();
+    return NextResponse.json({ leads });
+  } catch (err) {
+    console.error("GET /api/admin/leads failed:", err);
+    return NextResponse.json({ error: "Failed to load leads." }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const body = await request.json();
-    const { leadId, name, phone, email, source, message, status, notes } = body;
+    const body = (await req.json()) as {
+      leadId?: string;
+      name?: string;
+      email?: string;
+      phone?: string;
+      source?: string;
+      message?: string;
+      status?: DbLead["status"];
+    };
 
-    // Handle new lead submission from Contact Page or elsewhere
-    if (name && message) {
-      const newLead: DbLead = {
-        id: leadId || "lead_" + Date.now().toString(),
-        name: String(name).trim(),
-        phone: String(phone || "").trim(),
-        email: String(email || "").trim(),
-        source: String(source || "Contact Form").trim(),
-        message: String(message).trim(),
-        status: status || "New",
-        notes: notes || "",
-        created_at: new Date().toISOString(),
-      };
-      const created = await saveNewLead(newLead);
-      return NextResponse.json({ success: true, lead: created });
+    if (!body.name?.trim() || !body.email?.trim()) {
+      return NextResponse.json({ error: "Name and email are required." }, { status: 400 });
     }
 
-    if (!leadId || !status) {
-      return NextResponse.json({ error: "Missing leadId or status" }, { status: 400 });
-    }
+    const saved = await createLead({
+      id: body.leadId || `lead_${Date.now()}`,
+      name: body.name.trim(),
+      email: body.email.trim(),
+      phone: body.phone?.trim() || "",
+      source: body.source || "Contact Page",
+      message: body.message?.trim() || "",
+      status: body.status || "New",
+    });
 
-    const updated = await updateLeadStatus(leadId, status, notes);
-    return NextResponse.json({ success: true, lead: updated });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to process lead" }, { status: 500 });
+    return NextResponse.json({ lead: saved });
+  } catch (err) {
+    console.error("POST /api/admin/leads failed:", err);
+    return NextResponse.json({ error: "Failed to save lead." }, { status: 500 });
   }
 }
 
-export async function DELETE(request: Request) {
+export async function PATCH(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get("id");
+    const body = (await req.json()) as {
+      id?: string;
+      status?: DbLead["status"];
+      notes?: string;
+    };
+    if (!body.id || !body.status) {
+      return NextResponse.json({ error: "id and status are required." }, { status: 400 });
+    }
+    const updated = await updateLeadStatus(body.id, body.status, body.notes, auth.email);
+    if (!updated) {
+      return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+    }
+    return NextResponse.json({ lead: updated });
+  } catch (err) {
+    console.error("PATCH /api/admin/leads failed:", err);
+    return NextResponse.json({ error: "Failed to update lead." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
+  try {
+    const id = req.nextUrl.searchParams.get("id");
     if (!id) {
-      return NextResponse.json({ error: "Missing lead id" }, { status: 400 });
+      return NextResponse.json({ error: "Missing lead id." }, { status: 400 });
     }
-    await removeLead(id);
-    return NextResponse.json({ success: true, id });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to delete lead" }, { status: 500 });
+    await deleteLead(id, auth.email);
+    return NextResponse.json({ deleted: id });
+  } catch (err) {
+    console.error("DELETE /api/admin/leads failed:", err);
+    return NextResponse.json({ error: "Failed to delete lead." }, { status: 500 });
   }
 }

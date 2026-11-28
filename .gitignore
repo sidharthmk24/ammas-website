@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+/.data
+/public/uploads
 /.pnp
 .pnp.*
 .yarn/*
@@ -59,3 +61,7 @@ next-env.d.ts
 - this is for the footer image , it also needs to be an svg with small microanimation like that photo needs to have life like , it shows the ancient wall drawing right , so that needs to be like the leaf needs to have a small micro animation , and then all the sticky people there needs to have the micro animaiton on the hands or any part , with a small movement. which would make the website a live feeling . 
 
  
+
+# Local CMS fallback store
+.data/
+public/uploads/

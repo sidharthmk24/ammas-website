@@ -2,7 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { productById } from "./data";
+import { products as initialProducts, productById, type PantryProduct } from "./data";
+import type { DbProduct } from "@/app/lib/admin-types";
+import { signOutFirebase, subscribeToAuth } from "@/app/lib/firebase-client";
 
 export type ShopCartItem = {
   productId: string;
@@ -50,6 +52,7 @@ export type SubscriptionPreference = { productId: string; packSize: string; freq
 type StoredShopState = {
   items: ShopCartItem[];
   coupon: string;
+  couponDiscount: number;
   order: ShopOrder | null;
   orders: ShopOrder[];
   review: ShopReview | null;
@@ -65,6 +68,8 @@ type StoredShopState = {
 
 type ShopContextValue = {
   items: ShopCartItem[];
+  products: PantryProduct[];
+  getProduct: (id: string) => PantryProduct | undefined;
   itemCount: number;
   subtotal: number;
   discount: number;
@@ -91,7 +96,7 @@ type ShopContextValue = {
   addToCart: (productId: string, packSize: string, quantity?: number) => void;
   setQuantity: (productId: string, packSize: string, quantity: number) => void;
   removeFromCart: (productId: string, packSize: string) => void;
-  applyCoupon: (code: string) => boolean;
+  applyCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;
   clearCoupon: () => void;
   placeOrder: (details: Omit<ShopOrder, "id" | "placedAt" | "trackingStep" | "items" | "subtotal" | "discount" | "shipping" | "total">) => ShopOrder | null;
   saveReview: (rating: number, note: string, photoName?: string, orderId?: string) => void;
@@ -108,7 +113,7 @@ const STORAGE_KEY = "ammas-recipes-shop-v1";
 const FREE_DELIVERY_MINIMUM = 499;
 const EMPTY_PROFILE: ShopperProfile = { name: "", phone: "", email: "", address: "", landmark: "", city: "", state: "", pincode: "" };
 const DEFAULT_STATE: StoredShopState = {
-  items: [], coupon: "", order: null, orders: [], review: null, reviews: [], servicePin: "", wishlist: [],
+  items: [], coupon: "", couponDiscount: 0, order: null, orders: [], review: null, reviews: [], servicePin: "", wishlist: [],
   profile: EMPTY_PROFILE, subscription: null, recipeEmailOptIn: false, returnRequests: [],
   isAuthenticated: false,
 };
@@ -139,6 +144,7 @@ function readState(): StoredShopState {
     return {
       items: Array.isArray(parsed.items) ? parsed.items : [],
       coupon: typeof parsed.coupon === "string" ? parsed.coupon : "",
+      couponDiscount: typeof parsed.couponDiscount === "number" ? parsed.couponDiscount : 0,
       order,
       orders,
       review: parsed.review ? { ...parsed.review, photoName: parsed.review.photoName ?? "", orderId: parsed.review.orderId ?? order?.id ?? "", createdAt: parsed.review.createdAt ?? new Date().toISOString() } : reviews[0] ?? null,
@@ -167,67 +173,98 @@ function readState(): StoredShopState {
   }
 }
 
-function priceForItem(item: ShopCartItem) {
-  const product = productById(item.productId);
-  return product?.packSizes.find((pack) => pack.label === item.packSize)?.price ?? 0;
-}
-
 export function ShopProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<StoredShopState>(DEFAULT_STATE);
+  const [state, setState] = useState<StoredShopState>(() => ({ ...DEFAULT_STATE, couponDiscount: 0 }));
+  const [products, setProducts] = useState<PantryProduct[]>(initialProducts);
   const [hydrated, setHydrated] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
 
+  const getProduct = useCallback(
+    (id: string) => products.find((p) => p.id === id) ?? productById(id),
+    [products]
+  );
+
+  function priceForItem(item: ShopCartItem) {
+    const product = getProduct(item.productId);
+    return product?.packSizes.find((pack) => pack.label === item.packSize)?.price ?? product?.price ?? 0;
+  }
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setState(readState());
+      const loaded = readState();
+      setState({ ...loaded, couponDiscount: loaded.couponDiscount ?? 0 });
       setHydrated(true);
     });
     return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  // Fetch live products from CMS (Firebase / local store)
+  useEffect(() => {
+    fetch("/api/admin/products")
+      .then((r) => r.json())
+      .then((data: { products?: DbProduct[] }) => {
+        if (Array.isArray(data.products) && data.products.length > 0) {
+          const mapped: PantryProduct[] = data.products
+            .filter((p) => p.in_stock !== false)
+            .map((p) => ({
+              id: p.id,
+              name: p.name,
+              shortName: p.shortName || p.name,
+              description: p.description,
+              image: p.image || "/shop/delivery-parcel.jpg",
+              secondaryImage: p.secondaryImage || p.image || "/shop/delivery-parcel.jpg",
+              imageAlt: p.name,
+              category: p.category,
+              label: p.badge || p.tagline || "Small-batch roast",
+              price: p.price,
+              packSizes:
+                Array.isArray(p.packSizes) && p.packSizes.length > 0
+                  ? p.packSizes.map((ps) => ({
+                      label: ps.label,
+                      grams: ps.grams ?? 500,
+                      price: ps.price,
+                    }))
+                  : [{ label: "500 g", grams: 500, price: p.price }],
+              origin: p.origin || "Coastal Karnataka — small-batch roast",
+              ingredients: p.ingredients || "Sun-dried whole spices",
+              ammaTip: p.ammaTip || "Add a spoonful towards the end of cooking for fresh aroma.",
+              pairsWith: Array.isArray(p.pairsWith) ? p.pairsWith : [],
+            }));
+          setProducts(mapped);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [hydrated, state]);
 
-  // Sync live tracking step & status from server/database
   useEffect(() => {
-    if (!hydrated) return;
-    const fetchLatestOrders = () => {
-      fetch("/api/admin/orders")
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.success && Array.isArray(data.orders)) {
-            setState((curr) => {
-              let changed = false;
-              const merged = curr.orders.map((local) => {
-                const remote = data.orders.find((s: any) => s.id === local.id);
-                if (remote && remote.tracking_step !== local.trackingStep) {
-                  changed = true;
-                  return { ...local, trackingStep: remote.tracking_step };
-                }
-                return local;
-              });
-              if (!changed) return curr;
-              return {
-                ...curr,
-                orders: merged,
-                order: curr.order
-                  ? merged.find((o) => o.id === curr.order?.id) || curr.order
-                  : merged[0] || null,
-              };
-            });
-          }
-        })
-        .catch(() => {});
-    };
-
-    fetchLatestOrders();
-    const interval = setInterval(fetchLatestOrders, 5000);
-    return () => clearInterval(interval);
-  }, [hydrated]);
+    const unsubscribe = subscribeToAuth((user) => {
+      if (!user) return;
+      setState((current) => ({
+        ...current,
+        isAuthenticated: true,
+        profile: {
+          ...current.profile,
+          email: user.email || current.profile.email,
+          name: user.displayName || current.profile.name || (user.email ? user.email.split("@")[0] : "Pantry Friend"),
+          phone: user.phoneNumber || current.profile.phone,
+        },
+      }));
+    });
+    return () => unsubscribe();
+  }, []);
 
   const subtotal = state.items.reduce((sum, item) => sum + priceForItem(item) * item.quantity, 0);
-  const discount = state.coupon === "AMMA10" ? Math.round(subtotal * 0.1) : 0;
+  const discount = state.coupon
+    ? state.couponDiscount > 0
+      ? Math.min(subtotal, state.couponDiscount)
+      : state.coupon === "AMMA10"
+        ? Math.round(subtotal * 0.1)
+        : 0
+    : 0;
   const shipping = subtotal === 0 || subtotal - discount >= FREE_DELIVERY_MINIMUM ? 0 : 35;
   const total = Math.max(0, subtotal - discount) + shipping;
   const itemCount = state.items.reduce((sum, item) => sum + item.quantity, 0);
@@ -265,33 +302,90 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const applyCoupon = useCallback((code: string) => {
-    if (code.trim().toUpperCase() !== "AMMA10") return false;
-    setState((current) => ({ ...current, coupon: "AMMA10" }));
-    return true;
-  }, []);
+  const applyCoupon = useCallback(async (code: string): Promise<{ ok: boolean; message: string }> => {
+    const clean = code.trim().toUpperCase();
+    if (!clean) return { ok: false, message: "Enter a promo code." };
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean, subtotal }),
+      });
+      const data = (await res.json()) as { valid?: boolean; discount?: number; message?: string };
+      if (res.ok && data.valid) {
+        setState((current) => ({ ...current, coupon: clean, couponDiscount: Number(data.discount || 0) }));
+        return { ok: true, message: data.message || `${clean} applied!` };
+      }
+      return { ok: false, message: data.message || "That code didn’t work just yet." };
+    } catch {
+      if (clean === "AMMA10") {
+        setState((current) => ({ ...current, coupon: "AMMA10", couponDiscount: Math.round(subtotal * 0.1) }));
+        return { ok: true, message: "AMMA10 applied — 10% off!" };
+      }
+      return { ok: false, message: "Could not verify code right now." };
+    }
+  }, [subtotal]);
 
   const clearCoupon = useCallback(() => {
-    setState((current) => ({ ...current, coupon: "" }));
+    setState((current) => ({ ...current, coupon: "", couponDiscount: 0 }));
   }, []);
 
   const placeOrder = useCallback((details: Omit<ShopOrder, "id" | "placedAt" | "trackingStep" | "items" | "subtotal" | "discount" | "shipping" | "total">) => {
     if (items.length === 0) return null;
+    const appliedCode = state.coupon;
     const created: ShopOrder = {
       ...details,
       id: "AM" + Date.now().toString().slice(-8),
       placedAt: new Date().toISOString(),
-      trackingStep: 0,
+      trackingStep: 1,
       items,
       subtotal,
       discount,
       shipping,
       total,
     };
+
+    // Persist order to Firebase / CMS backend
+    fetch("/api/admin/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: created.id,
+        placed_at: created.placedAt,
+        customer_name: created.customerName,
+        phone: created.phone,
+        email: created.email,
+        address: created.address,
+        landmark: created.landmark,
+        city: created.city,
+        state: created.state,
+        pincode: created.pincode,
+        delivery_slot: created.deliverySlot,
+        payment_method: created.paymentMethod,
+        coupon_code: appliedCode || undefined,
+        tracking_step: 1,
+        tracking_status: "Order Placed",
+        subtotal: created.subtotal,
+        discount: created.discount,
+        shipping: created.shipping,
+        total: created.total,
+        items: created.items.map((it) => {
+          const prod = getProduct(it.productId);
+          return {
+            ...it,
+            productName: prod?.name || it.productId,
+            price: prod?.packSizes.find((p) => p.label === it.packSize)?.price ?? prod?.price ?? 0,
+          };
+        }),
+        notifications: created.notifications,
+      }),
+    }).catch(() => {});
+
     setState((current) => ({
       ...current,
       items: [],
       coupon: "",
+      couponDiscount: 0,
       order: created,
       orders: [created, ...current.orders],
       profile: { ...current.profile, name: created.customerName, phone: created.phone, email: created.email, address: created.address, landmark: created.landmark, city: created.city, state: created.state, pincode: created.pincode },
@@ -299,7 +393,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       isAuthenticated: true,
     }));
     return created;
-  }, [items, subtotal, discount, shipping, total]);
+  }, [items, subtotal, discount, shipping, total, state.coupon, getProduct]);
 
   const openLoginModal = useCallback(() => setLoginModalOpen(true), []);
   const closeLoginModal = useCallback(() => setLoginModalOpen(false), []);
@@ -325,6 +419,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    signOutFirebase().catch(() => {});
     setState((current) => ({
       ...current,
       isAuthenticated: false,
@@ -373,6 +468,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       items: state.items,
+      products,
+      getProduct,
       itemCount,
       subtotal,
       discount,
@@ -411,7 +508,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       saveSubscription,
       setRecipeEmailOptIn,
     }),
-    [state, itemCount, subtotal, discount, shipping, total, hydrated, loginModalOpen, openLoginModal, closeLoginModal, login, logout, addToCart, setQuantity, removeFromCart, applyCoupon, clearCoupon, placeOrder, saveReview, saveProfile, saveServicePin, toggleWishlist, advanceTracking, createReturnRequest, saveSubscription, setRecipeEmailOptIn],
+    [state, products, getProduct, itemCount, subtotal, discount, shipping, total, hydrated, loginModalOpen, openLoginModal, closeLoginModal, login, logout, addToCart, setQuantity, removeFromCart, applyCoupon, clearCoupon, placeOrder, saveReview, saveProfile, saveServicePin, toggleWishlist, advanceTracking, createReturnRequest, saveSubscription, setRecipeEmailOptIn],
   );
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

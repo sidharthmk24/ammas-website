@@ -10,14 +10,16 @@ import styles from "./shop.module.css";
 import { Breadcrumbs, ProductCard, TrustStrip } from "./components";
 
 export function CartPage() {
-  const { items, itemCount, subtotal, discount, shipping, total, coupon, setQuantity, removeFromCart, applyCoupon, clearCoupon, addToCart, hydrated } = useShop();
+  const { items, itemCount, subtotal, discount, shipping, total, coupon, setQuantity, removeFromCart, applyCoupon, clearCoupon, addToCart, hydrated, getProduct } = useShop();
   const [couponInput, setCouponInput] = useState(coupon);
   const [couponMessage, setCouponMessage] = useState("");
+  const [couponError, setCouponError] = useState(false);
 
-  function submitCoupon(event: FormEvent<HTMLFormElement>) {
+  async function submitCoupon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (applyCoupon(couponInput)) setCouponMessage("AMMA10 is on your order. A little something from our kitchen.");
-    else setCouponMessage("That code didn’t work just yet. Try AMMA10.");
+    const res = await applyCoupon(couponInput);
+    setCouponMessage(res.message);
+    setCouponError(!res.ok);
   }
 
   const deliveryProgress = Math.min(100, Math.round((Math.max(0, subtotal - discount) / 499) * 100));
@@ -55,7 +57,7 @@ export function CartPage() {
                 <div className={styles.progressTrack}><span style={{ width: deliveryProgress + "%" }} /></div>
               </div>
               {items.map((item) => {
-                const product = productById(item.productId);
+                const product = getProduct(item.productId);
                 const pack = product?.packSizes.find((option) => option.label === item.packSize);
                 if (!product || !pack) return null;
                 return (
@@ -87,13 +89,13 @@ export function CartPage() {
               <form className={styles.couponForm} onSubmit={submitCoupon}>
                 <label htmlFor="coupon">Have a code?</label>
                 <div><input id="coupon" value={couponInput} onChange={(event) => setCouponInput(event.target.value)} placeholder="Enter offer code" /><button type="submit">{coupon ? "Applied" : "Apply"}</button></div>
-                {couponMessage && <span className={couponMessage.startsWith("That") ? styles.formError : styles.formSuccess} role="status">{couponMessage}</span>}
-                {coupon && <button className={styles.removeCoupon} type="button" onClick={() => { clearCoupon(); setCouponInput(""); setCouponMessage("Offer code removed."); }}>Remove AMMA10</button>}
+                {couponMessage && <span className={couponError ? styles.formError : styles.formSuccess} role="status">{couponMessage}</span>}
+                {coupon && <button className={styles.removeCoupon} type="button" onClick={() => { clearCoupon(); setCouponInput(""); setCouponMessage("Offer code removed."); setCouponError(false); }}>Remove {coupon}</button>}
                 {!coupon && <small>Try AMMA10 for a little 10% thank-you.</small>}
               </form>
               <div className={styles.summaryRows}>
                 <div><span>Subtotal</span><span>{formatPrice(subtotal)}</span></div>
-                {discount > 0 && <div><span>AMMA10 savings</span><span>−{formatPrice(discount)}</span></div>}
+                {discount > 0 && <div><span>{coupon || "Offer"} savings</span><span>−{formatPrice(discount)}</span></div>}
                 <div><span>Delivery</span><span>{shipping === 0 ? "Free" : formatPrice(shipping)}</span></div>
               </div>
               <div className={styles.summaryTotal}><span>Total</span><strong>{formatPrice(total)}</strong></div>

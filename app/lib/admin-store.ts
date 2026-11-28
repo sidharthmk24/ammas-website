@@ -1,7 +1,63 @@
-import { getAdminSupabase, isSupabaseConfigured, DbOrder, DbProduct, DbLead, DbTestimonial, DbAuditLog, DbUser } from "./supabase";
+import fs from "fs";
+import path from "path";
+import {
+  fsDeleteDoc,
+  fsListCollection,
+  fsSetDoc,
+  isFirebaseConfigured,
+} from "./firebase-admin";
+import type {
+  DbAuditLog,
+  DbCoupon,
+  DbLead,
+  DbOrder,
+  DbProduct,
+  DbTestimonial,
+  DbUser,
+} from "./admin-types";
 import { products as initialProducts, type PantryProduct } from "@/app/shop/data";
 
-// Initial sample orders for preview/development
+export const STEP_STATUS_LABELS: Record<number, string> = {
+  1: "Order Placed",
+  2: "Being Packed",
+  3: "Dispatched",
+  4: "Out for Delivery",
+  5: "Delivered",
+};
+
+interface LocalCmsState {
+  products: DbProduct[];
+  orders: DbOrder[];
+  leads: DbLead[];
+  reviews: DbTestimonial[];
+  coupons: DbCoupon[];
+  users: DbUser[];
+  auditLogs: DbAuditLog[];
+}
+
+function mapPantryToDb(p: PantryProduct): DbProduct {
+  return {
+    id: p.id,
+    name: p.name,
+    shortName: p.shortName,
+    category: p.category,
+    tagline: p.description,
+    description: p.description,
+    price: p.price,
+    in_stock: true,
+    image: p.image,
+    secondaryImage: p.secondaryImage,
+    badge: p.label,
+    packSizes: p.packSizes,
+    origin: p.origin,
+    ingredients: p.ingredients,
+    ammaTip: p.ammaTip,
+    pairsWith: p.pairsWith,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+}
+
 const INITIAL_ORDERS: DbOrder[] = [
   {
     id: "AM72819201",
@@ -18,13 +74,13 @@ const INITIAL_ORDERS: DbOrder[] = [
     payment_method: "UPI (Google Pay)",
     tracking_step: 2,
     tracking_status: "Being Packed",
-    subtotal: 780,
+    subtotal: 250,
     discount: 0,
-    shipping: 0,
-    total: 780,
+    shipping: 40,
+    total: 290,
     items: [
-      { productId: "grandmas-sambar-powder", packSize: "250g", quantity: 1 },
-      { productId: "gunpowder-idli-podi", packSize: "200g", quantity: 1 },
+      { productId: "byadagi-chilli-powder", packSize: "500 g", quantity: 1, name: "Byadagi Chilli Powder", price: 125 },
+      { productId: "garlic-chutney-powder", packSize: "500 g", quantity: 1, name: "Garlic Chutney Powder", price: 80 },
     ],
     notifications: { sms: true, email: true, whatsapp: true },
     created_at: new Date(Date.now() - 3600000 * 3).toISOString(),
@@ -43,691 +99,667 @@ const INITIAL_ORDERS: DbOrder[] = [
     pincode: "695003",
     delivery_slot: "Evening (4 PM - 8 PM)",
     payment_method: "UPI (PhonePe)",
+    coupon_code: "AMMA10",
     tracking_step: 3,
     tracking_status: "Dispatched",
-    subtotal: 510,
-    discount: 51,
+    subtotal: 500,
+    discount: 50,
     shipping: 0,
-    total: 459,
+    total: 450,
     items: [
-      { productId: "malabar-rasam-poddi", packSize: "250g", quantity: 1 },
-      { productId: "roasted-flaxseed-chutney-podi", packSize: "100g", quantity: 1 },
+      { productId: "roasted-coriander-powder", packSize: "1 kg", quantity: 1, name: "Roasted Coriander Powder", price: 300 },
+      { productId: "grated-coconut", packSize: "1 kg", quantity: 1, name: "Grated Coconut", price: 200 },
     ],
     notifications: { sms: true, email: false, whatsapp: true },
     created_at: new Date(Date.now() - 3600000 * 18).toISOString(),
     updated_at: new Date(Date.now() - 3600000 * 5).toISOString(),
   },
-  {
-    id: "AM91823744",
-    placed_at: new Date(Date.now() - 3600000 * 42).toISOString(),
-    customer_name: "Meera Krishnan",
-    phone: "9447551234",
-    email: "meera.k@example.com",
-    address: "House 28, Indiranagar 12th Main",
-    landmark: "Behind Coffee Day",
-    city: "Bengaluru",
-    state: "Karnataka",
-    pincode: "560038",
-    delivery_slot: "Any time, please",
-    payment_method: "Card",
-    tracking_step: 5,
-    tracking_status: "Delivered",
-    subtotal: 1120,
-    discount: 0,
-    shipping: 0,
-    total: 1120,
-    items: [
-      { productId: "grandmas-sambar-powder", packSize: "500g", quantity: 1 },
-      { productId: "gunpowder-idli-podi", packSize: "400g", quantity: 1 },
-    ],
-    notifications: { sms: true, email: true, whatsapp: false },
-    created_at: new Date(Date.now() - 3600000 * 42).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 12).toISOString(),
-  },
 ];
 
 const INITIAL_LEADS: DbLead[] = [
   {
-    id: "lead_01",
-    name: "Suresh Menon",
-    phone: "9895012345",
-    email: "suresh.menon@gmail.com",
-    source: "Catering Bulk Inquiry",
-    message: "Looking for 15kg Sambar and Rasam powder packs for an upcoming traditional wedding in Ernakulam.",
+    id: "lead_101",
+    name: "Lakshmi Menon",
+    email: "lakshmi.m@example.com",
+    phone: "9895112233",
+    source: "Contact Page",
+    message: "Do you supply bulk 5kg packs for family weddings in Kochi?",
     status: "New",
-    created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-  },
-  {
-    id: "lead_02",
-    name: "Pooja Hegde",
-    phone: "9480112233",
-    email: "pooja.hegde@outlook.com",
-    source: "Store Retail Partnership",
-    message: "Interested in stocking your chutney powders at our organic farm stores in Bangalore.",
-    status: "Contacted",
-    notes: "Spoke on phone, sent product catalog & pricing sheet.",
-    created_at: new Date(Date.now() - 3600000 * 28).toISOString(),
-  },
-  {
-    id: "lead_03",
-    name: "Kavitha Nambiar",
-    phone: "9446009988",
-    email: "kavitha.nambiar@gmail.com",
-    source: "Recipe Club Newsletter",
-    message: "Requested sample pack of the Roasted Flaxseed & Garlic Podi.",
-    status: "Converted",
-    notes: "Placed order AM89234112",
-    created_at: new Date(Date.now() - 3600000 * 50).toISOString(),
+    created_at: new Date(Date.now() - 3600000 * 6).toISOString(),
   },
 ];
 
-const INITIAL_TESTIMONIALS: DbTestimonial[] = [
+const INITIAL_REVIEWS: DbTestimonial[] = [
   {
-    id: "rev_01",
-    author_name: "Sunitha Ramesh",
+    id: "rev_101",
+    author_name: "Priya Menon",
+    location: "Kochi, Kerala",
     rating: 5,
-    note: "The Sambar powder aroma transported me straight back to my grandmother’s kitchen in Thrissur. Incomparable freshness and perfect heat!",
-    photo_name: "sambar_bowl.jpg",
-    product_id: "grandmas-sambar-powder",
-    order_id: "AM72819201",
-    is_approved: true,
-    created_at: new Date(Date.now() - 3600000 * 24).toISOString(),
+    quote: "The Byadagi chilli powder gives our fish curry the exact deep red colour and mild warmth my grandmother used to make.",
+    product_name: "Byadagi Chilli Powder",
+    status: "approved",
+    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
   },
   {
-    id: "rev_02",
-    author_name: "Arjun Nair",
+    id: "rev_102",
+    author_name: "Arvind Bhat",
+    location: "Bengaluru, Karnataka",
     rating: 5,
-    note: "Gunpowder podi with hot gingelly oil on crispy dosas is pure comfort food. The crunch of lentils and sesame seeds is top notch.",
-    photo_name: "",
-    product_id: "gunpowder-idli-podi",
-    order_id: "AM91823744",
-    is_approved: true,
-    created_at: new Date(Date.now() - 3600000 * 36).toISOString(),
+    quote: "Garlic chutney powder is now a permanent staple on our breakfast table with hot idlis and ghee.",
+    product_name: "Garlic Chutney Powder",
+    status: "pending",
+    created_at: new Date(Date.now() - 3600000 * 14).toISOString(),
+  },
+];
+
+const INITIAL_COUPONS: DbCoupon[] = [
+  {
+    id: "coupon_amma10",
+    code: "AMMA10",
+    type: "percent",
+    value: 10,
+    min_order: 200,
+    active: true,
+    usage_count: 14,
+    description: "10% off on pantry orders above ₹200",
+    created_at: new Date().toISOString(),
   },
   {
-    id: "rev_03",
-    author_name: "Deepa N.",
-    rating: 4,
-    note: "The pepper rasam is so comforting especially when under the weather. Quick delivery and beautiful packaging.",
-    photo_name: "",
-    product_id: "malabar-rasam-poddi",
-    order_id: "AM89234112",
-    is_approved: true,
-    created_at: new Date(Date.now() - 3600000 * 48).toISOString(),
+    id: "coupon_welcome50",
+    code: "WELCOME50",
+    type: "flat",
+    value: 50,
+    min_order: 399,
+    active: true,
+    usage_count: 8,
+    description: "Flat ₹50 off on first order above ₹399",
+    created_at: new Date().toISOString(),
+  },
+];
+
+const INITIAL_USERS: DbUser[] = [
+  {
+    id: "usr_ananya",
+    name: "Ananya Pillai",
+    phone: "9847123456",
+    email: "ananya.pillai@example.com",
+    city: "Kochi",
+    orders_count: 3,
+    total_spent: 1120,
+    last_active: new Date(Date.now() - 3600000 * 3).toISOString(),
+    created_at: new Date(Date.now() - 86400000 * 15).toISOString(),
   },
   {
-    id: "rev_04",
-    author_name: "Anonymous User",
-    rating: 2,
-    note: "A bit too spicy for my kids, wish there was a milder version.",
-    photo_name: "",
-    product_id: "grandmas-sambar-powder",
-    order_id: "AM55129988",
-    is_approved: false,
-    created_at: new Date(Date.now() - 3600000 * 72).toISOString(),
+    id: "usr_rajesh",
+    name: "Dr. Rajesh Varma",
+    phone: "9746098765",
+    email: "rajesh.varma@example.com",
+    city: "Thiruvananthapuram",
+    orders_count: 1,
+    total_spent: 450,
+    last_active: new Date(Date.now() - 3600000 * 18).toISOString(),
+    created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
   },
 ];
 
 const INITIAL_AUDIT_LOGS: DbAuditLog[] = [
   {
-    id: "log_01",
-    action: "Order Status Updated",
-    entity_type: "order",
-    entity_id: "AM72819201",
-    details: "Changed status to Being Packed by Admin",
-    performed_by: "Admin",
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-  {
-    id: "log_02",
-    action: "Order Dispatched",
-    entity_type: "order",
-    entity_id: "AM89234112",
-    details: "Handed over to Kerala Express Courier with Tracking #KE99281",
-    performed_by: "Admin",
-    created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
-  },
-  {
-    id: "log_03",
-    action: "Review Approved",
-    entity_type: "review",
-    entity_id: "rev_01",
-    details: "Approved testimonial from Sunitha Ramesh",
-    performed_by: "Admin",
-    created_at: new Date(Date.now() - 3600000 * 12).toISOString(),
+    id: "log_init",
+    action: "CMS Initialized",
+    entity_type: "system",
+    actor: "System",
+    details: "Loaded initial pantry catalogue, orders, leads, and coupons.",
+    created_at: new Date().toISOString(),
   },
 ];
 
-// Global in-memory cache
-class StoreMemory {
-  orders = new Map<string, DbOrder>();
-  products = new Map<string, DbProduct>();
-  leads = new Map<string, DbLead>();
-  testimonials = new Map<string, DbTestimonial>();
-  auditLogs: DbAuditLog[] = [...INITIAL_AUDIT_LOGS];
+const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_FILE = path.join(DATA_DIR, "cms-store.json");
 
-  constructor() {
-    INITIAL_ORDERS.forEach((o) => this.orders.set(o.id, o));
-    initialProducts.forEach((p: PantryProduct) => {
-      this.products.set(p.id, {
-        id: p.id,
-        name: p.name,
-        category: p.category,
-        description: p.description,
-        price: p.price,
-        pack_sizes: p.packSizes.map((ps) => ({ label: ps.label, price: ps.price })),
-        in_stock: true,
-        image: p.image,
-        rating: 4.9,
-        reviews_count: 85,
-        badge: p.label || "Fresh Batch",
-        created_at: new Date().toISOString(),
-      });
-    });
-    INITIAL_LEADS.forEach((l) => this.leads.set(l.id, l));
-    INITIAL_TESTIMONIALS.forEach((t) => this.testimonials.set(t.id, t));
-  }
+function createDefaultState(): LocalCmsState {
+  return {
+    products: initialProducts.map(mapPantryToDb),
+    orders: [...INITIAL_ORDERS],
+    leads: [...INITIAL_LEADS],
+    reviews: [...INITIAL_REVIEWS],
+    coupons: [...INITIAL_COUPONS],
+    users: [...INITIAL_USERS],
+    auditLogs: [...INITIAL_AUDIT_LOGS],
+  };
 }
 
-declare global {
-  var __adminMemoryStore: StoreMemory | undefined;
-}
+let memoryState: LocalCmsState | null = null;
 
-const memoryStore = globalThis.__adminMemoryStore ?? new StoreMemory();
-if (process.env.NODE_ENV !== "production") {
-  globalThis.__adminMemoryStore = memoryStore;
-}
-
-// Step mappings:
-// 0: Order Placed
-// 1: Confirmed
-// 2: Being Packed
-// 3: Dispatched / On its way
-// 4: Out for Delivery
-// 5: Delivered
-export const STEP_STATUS_LABELS: Record<number, string> = {
-  0: "Order received",
-  1: "Order confirmed",
-  2: "Being Packed",
-  3: "On its way",
-  4: "Out for delivery",
-  5: "Delivered",
-};
-
-// ============================================================================
-// Orders CRUD
-// ============================================================================
-export async function fetchAllOrders(): Promise<DbOrder[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        const { data, error } = await admin
-          .from("orders")
-          .select("*")
-          .order("placed_at", { ascending: false });
-        if (!error && data && data.length > 0) return data;
-      }
-    } catch (e) {
-      console.warn("Supabase fetch orders fallback:", e);
+function readLocalState(): LocalCmsState {
+  if (memoryState) return memoryState;
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = fs.readFileSync(DATA_FILE, "utf8");
+      const parsed = JSON.parse(raw) as Partial<LocalCmsState>;
+      const def = createDefaultState();
+      memoryState = {
+        products: parsed.products?.length ? parsed.products : def.products,
+        orders: parsed.orders ?? def.orders,
+        leads: parsed.leads ?? def.leads,
+        reviews: parsed.reviews ?? def.reviews,
+        coupons: parsed.coupons ?? def.coupons,
+        users: parsed.users ?? def.users,
+        auditLogs: parsed.auditLogs ?? def.auditLogs,
+      };
+      return memoryState;
     }
+  } catch {
+    // ignore read errors and seed fresh
   }
-  return Array.from(memoryStore.orders.values()).sort(
-    (a, b) => new Date(b.placed_at).getTime() - new Date(a.placed_at).getTime()
+  memoryState = createDefaultState();
+  writeLocalState(memoryState);
+  return memoryState;
+}
+
+function writeLocalState(state: LocalCmsState): void {
+  memoryState = state;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2), "utf8");
+  } catch {
+    // ignore disk write issues in read-only environments
+  }
+}
+
+function sortByDateDesc<T extends { created_at?: string; placed_at?: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const da = new Date(a.placed_at || a.created_at || 0).getTime();
+    const db = new Date(b.placed_at || b.created_at || 0).getTime();
+    return db - da;
+  });
+}
+
+async function tryFirestore<T>(op: () => Promise<T>, fallback: () => T): Promise<T> {
+  if (!isFirebaseConfigured()) return fallback();
+  try {
+    return await op();
+  } catch (err) {
+    console.warn("Firestore unavailable, falling back to local store:", err instanceof Error ? err.message : err);
+    return fallback();
+  }
+}
+
+// ============================================================================
+// PRODUCTS
+// ============================================================================
+export async function getProducts(): Promise<DbProduct[]> {
+  return tryFirestore(
+    async () => {
+      const docs = await fsListCollection<DbProduct>("products");
+      if (docs.length > 0) return docs;
+      const seeded = initialProducts.map(mapPantryToDb);
+      await Promise.all(seeded.map((p) => fsSetDoc("products", p)));
+      return seeded;
+    },
+    () => readLocalState().products
   );
 }
 
-export async function updateOrderStatus(
-  orderId: string,
-  newStep: number,
-  customStatus?: string,
-  adminUser = "Admin"
-): Promise<DbOrder | null> {
-  const statusLabel = customStatus || STEP_STATUS_LABELS[newStep] || `Step ${newStep}`;
+export async function upsertProduct(product: DbProduct, actor = "Admin"): Promise<DbProduct> {
   const now = new Date().toISOString();
+  const payload: DbProduct = {
+    ...product,
+    shortName: product.shortName || product.name.split(" ").slice(0, 2).join(" "),
+    tagline: product.tagline || product.description,
+    updated_at: now,
+    created_at: product.created_at || now,
+  };
 
-  // 1. Update memory
-  const existing = memoryStore.orders.get(orderId);
-  let updatedOrder: DbOrder;
-  if (existing) {
-    updatedOrder = {
-      ...existing,
-      tracking_step: newStep,
-      tracking_status: statusLabel,
-      updated_at: now,
-    };
-    memoryStore.orders.set(orderId, updatedOrder);
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("products", payload);
   } else {
-    return null;
+    const state = readLocalState();
+    const idx = state.products.findIndex((p) => p.id === payload.id);
+    if (idx >= 0) state.products[idx] = payload;
+    else state.products.unshift(payload);
+    writeLocalState(state);
   }
 
-  // 2. Add audit log
-  await recordAuditLog(
-    "Order Status Updated",
-    "order",
-    orderId,
-    `Status advanced to "${statusLabel}" (Step ${newStep})`,
-    adminUser
-  );
-
-  // 3. Sync to Supabase if configured
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin
-          .from("orders")
-          .update({
-            tracking_step: newStep,
-            tracking_status: statusLabel,
-            updated_at: now,
-          })
-          .eq("id", orderId);
-      }
-    } catch (e) {
-      console.warn("Supabase update order error:", e);
-    }
-  }
-
-  return updatedOrder;
+  await addAuditLog({
+    action: "Saved Product",
+    entity_type: "product",
+    entity_id: payload.id,
+    actor,
+    details: `${payload.name} (₹${payload.price})`,
+  });
+  return payload;
 }
 
-export async function saveNewOrder(orderData: DbOrder): Promise<DbOrder> {
-  memoryStore.orders.set(orderData.id, orderData);
-
-  await recordAuditLog(
-    "Order Placed",
-    "order",
-    orderData.id,
-    `New order received from ${orderData.customer_name} (${orderData.phone}) for ₹${orderData.total}`,
-    orderData.customer_name
-  );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("orders").insert(orderData);
-      }
-    } catch (e) {
-      console.warn("Supabase insert order error:", e);
-    }
+export async function deleteProduct(productId: string, actor = "Admin"): Promise<void> {
+  if (isFirebaseConfigured()) {
+    await fsDeleteDoc("products", productId);
+  } else {
+    const state = readLocalState();
+    state.products = state.products.filter((p) => p.id !== productId);
+    writeLocalState(state);
   }
-
-  return orderData;
+  await addAuditLog({
+    action: "Deleted Product",
+    entity_type: "product",
+    entity_id: productId,
+    actor,
+  });
 }
 
 // ============================================================================
-// Products CRUD
+// ORDERS
 // ============================================================================
-export async function fetchAllProducts(): Promise<DbProduct[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        const { data, error } = await admin
-          .from("products")
-          .select("*")
-          .order("created_at", { ascending: true });
-        if (!error && data && data.length > 0) return data;
-      }
-    } catch (e) {
-      console.warn("Supabase fetch products error:", e);
-    }
-  }
-  return Array.from(memoryStore.products.values());
+export async function getOrders(): Promise<DbOrder[]> {
+  return tryFirestore(
+    async () => sortByDateDesc(await fsListCollection<DbOrder>("orders")),
+    () => sortByDateDesc(readLocalState().orders)
+  );
 }
 
-export async function saveProduct(product: DbProduct, adminUser = "Admin"): Promise<DbProduct> {
-  const isNew = !memoryStore.products.has(product.id);
-  memoryStore.products.set(product.id, product);
+export async function upsertOrder(order: DbOrder): Promise<DbOrder> {
+  const now = new Date().toISOString();
+  const payload: DbOrder = {
+    ...order,
+    tracking_status: order.tracking_status || STEP_STATUS_LABELS[order.tracking_step] || "Order Placed",
+    created_at: order.created_at || now,
+    updated_at: now,
+  };
 
-  await recordAuditLog(
-    isNew ? "Product Created" : "Product Updated",
-    "product",
-    product.id,
-    `${isNew ? "Created new product" : "Updated product details for"} "${product.name}"`,
-    adminUser
-  );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("products").upsert(product);
-      }
-    } catch (e) {
-      console.warn("Supabase upsert product error:", e);
-    }
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("orders", payload);
+  } else {
+    const state = readLocalState();
+    const idx = state.orders.findIndex((o) => o.id === payload.id);
+    if (idx >= 0) state.orders[idx] = payload;
+    else state.orders.unshift(payload);
+    writeLocalState(state);
   }
 
-  return product;
+  // Upsert customer in directory
+  await upsertCustomerFromOrder(payload);
+
+  if (payload.coupon_code) {
+    await incrementCouponUsage(payload.coupon_code);
+  }
+
+  return payload;
 }
 
-export async function removeProduct(productId: string, adminUser = "Admin"): Promise<boolean> {
-  const prod = memoryStore.products.get(productId);
-  memoryStore.products.delete(productId);
+export async function updateOrderStatus(orderId: string, step: number, actor = "Admin"): Promise<DbOrder | null> {
+  const orders = await getOrders();
+  const existing = orders.find((o) => o.id === orderId);
+  if (!existing) return null;
 
-  await recordAuditLog(
-    "Product Deleted",
-    "product",
-    productId,
-    `Deleted product "${prod?.name || productId}"`,
-    adminUser
-  );
+  const statusLabel = STEP_STATUS_LABELS[step] || "Order Placed";
+  const updated: DbOrder = {
+    ...existing,
+    tracking_step: step,
+    tracking_status: statusLabel,
+    updated_at: new Date().toISOString(),
+  };
 
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("products").delete().eq("id", productId);
-      }
-    } catch (e) {
-      console.warn("Supabase delete product error:", e);
-    }
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("orders", updated);
+  } else {
+    const state = readLocalState();
+    const idx = state.orders.findIndex((o) => o.id === orderId);
+    if (idx >= 0) state.orders[idx] = updated;
+    writeLocalState(state);
   }
 
-  return true;
+  await addAuditLog({
+    action: `Order ${statusLabel}`,
+    entity_type: "order",
+    entity_id: orderId,
+    actor,
+    details: `Moved to Step ${step} (${statusLabel})`,
+  });
+  return updated;
 }
 
 // ============================================================================
-// Leads CRUD
+// LEADS (Contact Us)
 // ============================================================================
-export async function saveNewLead(lead: DbLead): Promise<DbLead> {
-  memoryStore.leads.set(lead.id, lead);
-
-  await recordAuditLog(
-    "New Lead Received",
-    "lead",
-    lead.id,
-    `Inquiry from ${lead.name} (${lead.phone || lead.email || "No contact"}) via ${lead.source}`,
-    lead.name
+export async function getLeads(): Promise<DbLead[]> {
+  return tryFirestore(
+    async () => sortByDateDesc(await fsListCollection<DbLead>("leads")),
+    () => sortByDateDesc(readLocalState().leads)
   );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("leads").insert({
-          id: lead.id,
-          name: lead.name,
-          phone: lead.phone,
-          email: lead.email,
-          source: lead.source,
-          message: lead.message,
-          status: lead.status || "New",
-          notes: lead.notes || "",
-        });
-      }
-    } catch (e) {
-      console.warn("Supabase insert lead error:", e);
-    }
-  }
-
-  return lead;
 }
 
-export async function fetchAllLeads(): Promise<DbLead[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        const { data, error } = await admin
-          .from("leads")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (!error && data && data.length > 0) return data;
-      }
-    } catch (e) {
-      console.warn("Supabase fetch leads error:", e);
-    }
+export async function createLead(lead: Omit<DbLead, "created_at">): Promise<DbLead> {
+  const payload: DbLead = {
+    ...lead,
+    id: lead.id || `lead_${Date.now()}`,
+    status: lead.status || "New",
+    created_at: new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("leads", payload);
+  } else {
+    const state = readLocalState();
+    state.leads.unshift(payload);
+    writeLocalState(state);
   }
-  return Array.from(memoryStore.leads.values()).sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  );
+
+  await addAuditLog({
+    action: "New Contact Lead",
+    entity_type: "lead",
+    entity_id: payload.id,
+    actor: payload.name,
+    details: payload.source,
+  });
+  return payload;
 }
 
 export async function updateLeadStatus(
   leadId: string,
   status: DbLead["status"],
   notes?: string,
-  adminUser = "Admin"
+  actor = "Admin"
 ): Promise<DbLead | null> {
-  const lead = memoryStore.leads.get(leadId);
-  if (!lead) return null;
+  const leads = await getLeads();
+  const existing = leads.find((l) => l.id === leadId);
+  if (!existing) return null;
 
   const updated: DbLead = {
-    ...lead,
+    ...existing,
     status,
-    notes: notes !== undefined ? notes : lead.notes,
+    ...(notes !== undefined ? { notes } : {}),
   };
-  memoryStore.leads.set(leadId, updated);
 
-  await recordAuditLog(
-    "Lead Status Updated",
-    "lead",
-    leadId,
-    `Lead from ${lead.name} marked as "${status}"`,
-    adminUser
-  );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("leads").update({ status, notes }).eq("id", leadId);
-      }
-    } catch (e) {
-      console.warn("Supabase update lead error:", e);
-    }
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("leads", updated);
+  } else {
+    const state = readLocalState();
+    const idx = state.leads.findIndex((l) => l.id === leadId);
+    if (idx >= 0) state.leads[idx] = updated;
+    writeLocalState(state);
   }
 
+  await addAuditLog({
+    action: `Lead marked ${status}`,
+    entity_type: "lead",
+    entity_id: leadId,
+    actor,
+  });
   return updated;
 }
 
-export async function removeLead(leadId: string, adminUser = "Admin"): Promise<boolean> {
-  const lead = memoryStore.leads.get(leadId);
-  memoryStore.leads.delete(leadId);
-
-  await recordAuditLog(
-    "Lead Deleted",
-    "lead",
-    leadId,
-    `Deleted inquiry lead from "${lead?.name || leadId}"`,
-    adminUser
-  );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("leads").delete().eq("id", leadId);
-      }
-    } catch (e) {
-      console.warn("Supabase delete lead error:", e);
-    }
+export async function deleteLead(leadId: string, actor = "Admin"): Promise<void> {
+  if (isFirebaseConfigured()) {
+    await fsDeleteDoc("leads", leadId);
+  } else {
+    const state = readLocalState();
+    state.leads = state.leads.filter((l) => l.id !== leadId);
+    writeLocalState(state);
   }
-
-  return true;
+  await addAuditLog({
+    action: "Deleted Lead",
+    entity_type: "lead",
+    entity_id: leadId,
+    actor,
+  });
 }
 
 // ============================================================================
-// Testimonials / Reviews CRUD
+// COUPONS
 // ============================================================================
-export async function fetchAllTestimonials(): Promise<DbTestimonial[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        const { data, error } = await admin
-          .from("testimonials")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (!error && data && data.length > 0) return data;
-      }
-    } catch (e) {
-      console.warn("Supabase fetch testimonials error:", e);
-    }
-  }
-  return Array.from(memoryStore.testimonials.values()).sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+export async function getCoupons(): Promise<DbCoupon[]> {
+  return tryFirestore(
+    async () => {
+      const docs = await fsListCollection<DbCoupon>("coupons");
+      if (docs.length > 0) return sortByDateDesc(docs);
+      await Promise.all(INITIAL_COUPONS.map((c) => fsSetDoc("coupons", c)));
+      return INITIAL_COUPONS;
+    },
+    () => sortByDateDesc(readLocalState().coupons)
   );
 }
 
-export async function toggleReviewApproval(
-  reviewId: string,
-  isApproved: boolean,
-  adminUser = "Admin"
-): Promise<DbTestimonial | null> {
-  const review = memoryStore.testimonials.get(reviewId);
-  if (!review) return null;
+export async function upsertCoupon(coupon: DbCoupon, actor = "Admin"): Promise<DbCoupon> {
+  const payload: DbCoupon = {
+    ...coupon,
+    id: coupon.id || `coupon_${coupon.code.toLowerCase().replace(/[^a-z0-9]/g, "")}`,
+    code: coupon.code.trim().toUpperCase(),
+    created_at: coupon.created_at || new Date().toISOString(),
+  };
 
-  const updated: DbTestimonial = { ...review, is_approved: isApproved };
-  memoryStore.testimonials.set(reviewId, updated);
-
-  await recordAuditLog(
-    isApproved ? "Review Approved" : "Review Hidden",
-    "review",
-    reviewId,
-    `Testimonial by ${review.author_name} was ${isApproved ? "approved for website display" : "hidden"}`,
-    adminUser
-  );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("testimonials").update({ is_approved: isApproved }).eq("id", reviewId);
-      }
-    } catch (e) {
-      console.warn("Supabase toggle review error:", e);
-    }
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("coupons", payload);
+  } else {
+    const state = readLocalState();
+    const idx = state.coupons.findIndex((c) => c.id === payload.id || c.code === payload.code);
+    if (idx >= 0) state.coupons[idx] = payload;
+    else state.coupons.unshift(payload);
+    writeLocalState(state);
   }
 
-  return updated;
+  await addAuditLog({
+    action: "Saved Coupon",
+    entity_type: "coupon",
+    entity_id: payload.code,
+    actor,
+    details: `${payload.type === "percent" ? `${payload.value}%` : `₹${payload.value}`} off (min ₹${payload.min_order})`,
+  });
+  return payload;
 }
 
-export async function removeReview(reviewId: string, adminUser = "Admin"): Promise<boolean> {
-  const rev = memoryStore.testimonials.get(reviewId);
-  memoryStore.testimonials.delete(reviewId);
-
-  await recordAuditLog(
-    "Review Deleted",
-    "review",
-    reviewId,
-    `Deleted customer review by "${rev?.author_name || reviewId}" (${rev?.rating} stars)`,
-    adminUser
-  );
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("testimonials").delete().eq("id", reviewId);
-      }
-    } catch (e) {
-      console.warn("Supabase delete review error:", e);
-    }
+export async function deleteCoupon(couponId: string, actor = "Admin"): Promise<void> {
+  if (isFirebaseConfigured()) {
+    await fsDeleteDoc("coupons", couponId);
+  } else {
+    const state = readLocalState();
+    state.coupons = state.coupons.filter((c) => c.id !== couponId);
+    writeLocalState(state);
   }
+  await addAuditLog({
+    action: "Deleted Coupon",
+    entity_type: "coupon",
+    entity_id: couponId,
+    actor,
+  });
+}
 
-  return true;
+export async function validateCoupon(code: string, subtotal: number): Promise<{
+  valid: boolean;
+  discount: number;
+  coupon?: DbCoupon;
+  message: string;
+}> {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return { valid: false, discount: 0, message: "Enter a promo code." };
+  const coupons = await getCoupons();
+  const match = coupons.find((c) => c.code === normalized);
+  if (!match || !match.active) {
+    return { valid: false, discount: 0, message: "That promo code is not active." };
+  }
+  if (subtotal < match.min_order) {
+    return {
+      valid: false,
+      discount: 0,
+      message: `Minimum order of ₹${match.min_order} required for ${match.code}.`,
+    };
+  }
+  const discount =
+    match.type === "percent"
+      ? Math.round((subtotal * match.value) / 100)
+      : Math.min(subtotal, match.value);
+  return {
+    valid: true,
+    discount,
+    coupon: match,
+    message: `${match.code} applied — you saved ₹${discount}!`,
+  };
+}
+
+async function incrementCouponUsage(code: string): Promise<void> {
+  const normalized = code.trim().toUpperCase();
+  const coupons = await getCoupons();
+  const match = coupons.find((c) => c.code === normalized);
+  if (!match) return;
+  const updated: DbCoupon = { ...match, usage_count: (match.usage_count || 0) + 1 };
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("coupons", updated);
+  } else {
+    const state = readLocalState();
+    const idx = state.coupons.findIndex((c) => c.id === updated.id);
+    if (idx >= 0) state.coupons[idx] = updated;
+    writeLocalState(state);
+  }
 }
 
 // ============================================================================
-// Audit Logs
+// REVIEWS / TESTIMONIALS
 // ============================================================================
-export async function recordAuditLog(
-  action: string,
-  entityType: string,
-  entityId: string,
-  details: string,
-  performedBy = "Admin"
-): Promise<DbAuditLog> {
-  const log: DbAuditLog = {
-    id: "log_" + Date.now().toString() + Math.random().toString(36).substring(2, 6),
-    action,
-    entity_type: entityType,
-    entity_id: entityId,
-    details,
-    performed_by: performedBy,
+export async function getReviews(): Promise<DbTestimonial[]> {
+  return tryFirestore(
+    async () => sortByDateDesc(await fsListCollection<DbTestimonial>("reviews")),
+    () => sortByDateDesc(readLocalState().reviews)
+  );
+}
+
+export async function createReview(review: Omit<DbTestimonial, "created_at">): Promise<DbTestimonial> {
+  const payload: DbTestimonial = {
+    ...review,
+    id: review.id || `rev_${Date.now()}`,
+    status: review.status || "pending",
     created_at: new Date().toISOString(),
   };
 
-  memoryStore.auditLogs.unshift(log);
-
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        await admin.from("audit_logs").insert({
-          action,
-          entity_type: entityType,
-          entity_id: entityId,
-          details,
-          performed_by: performedBy,
-        });
-      }
-    } catch (e) {
-      console.warn("Supabase insert audit log error:", e);
-    }
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("reviews", payload);
+  } else {
+    const state = readLocalState();
+    state.reviews.unshift(payload);
+    writeLocalState(state);
   }
-
-  return log;
+  return payload;
 }
 
-export async function fetchAuditLogs(): Promise<DbAuditLog[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const admin = getAdminSupabase();
-      if (admin) {
-        const { data, error } = await admin
-          .from("audit_logs")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(100);
-        if (!error && data && data.length > 0) return data;
-      }
-    } catch (e) {
-      console.warn("Supabase fetch audit logs error:", e);
-    }
+export async function moderateReview(
+  reviewId: string,
+  status: DbTestimonial["status"],
+  actor = "Admin"
+): Promise<DbTestimonial | null> {
+  const reviews = await getReviews();
+  const existing = reviews.find((r) => r.id === reviewId);
+  if (!existing) return null;
+  const updated: DbTestimonial = { ...existing, status };
+
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("reviews", updated);
+  } else {
+    const state = readLocalState();
+    const idx = state.reviews.findIndex((r) => r.id === reviewId);
+    if (idx >= 0) state.reviews[idx] = updated;
+    writeLocalState(state);
   }
-  return memoryStore.auditLogs.slice(0, 100);
-}
 
-// ============================================================================
-// Users list
-// ============================================================================
-export async function fetchAllUsers(): Promise<DbUser[]> {
-  const orders = await fetchAllOrders();
-  const userMap = new Map<string, DbUser>();
-
-  orders.forEach((ord) => {
-    const key = ord.phone || ord.email || ord.customer_name;
-    const existing = userMap.get(key);
-    if (existing) {
-      existing.orders_count += 1;
-      existing.total_spent += Number(ord.total) || 0;
-      if (new Date(ord.placed_at) > new Date(existing.last_active)) {
-        existing.last_active = ord.placed_at;
-      }
-    } else {
-      userMap.set(key, {
-        id: key,
-        phone: ord.phone,
-        email: ord.email,
-        name: ord.customer_name,
-        address: ord.address,
-        landmark: ord.landmark,
-        city: ord.city,
-        state: ord.state,
-        pincode: ord.pincode,
-        orders_count: 1,
-        total_spent: Number(ord.total) || 0,
-        created_at: ord.placed_at,
-        last_active: ord.placed_at,
-      });
-    }
+  await addAuditLog({
+    action: `Review ${status}`,
+    entity_type: "review",
+    entity_id: reviewId,
+    actor,
   });
+  return updated;
+}
 
-  return Array.from(userMap.values());
+export async function deleteReview(reviewId: string, actor = "Admin"): Promise<void> {
+  if (isFirebaseConfigured()) {
+    await fsDeleteDoc("reviews", reviewId);
+  } else {
+    const state = readLocalState();
+    state.reviews = state.reviews.filter((r) => r.id !== reviewId);
+    writeLocalState(state);
+  }
+  await addAuditLog({
+    action: "Deleted Review",
+    entity_type: "review",
+    entity_id: reviewId,
+    actor,
+  });
+}
+
+// ============================================================================
+// CUSTOMERS / USERS
+// ============================================================================
+export async function getUsers(): Promise<DbUser[]> {
+  return tryFirestore(
+    async () => sortByDateDesc(await fsListCollection<DbUser>("users")),
+    () => sortByDateDesc(readLocalState().users)
+  );
+}
+
+async function upsertCustomerFromOrder(order: DbOrder): Promise<void> {
+  const users = await getUsers();
+  const cleanPhone = order.phone.replace(/\D/g, "") || order.email || order.customer_name;
+  const existing = users.find((u) => u.phone === order.phone || (order.email && u.email === order.email));
+  const now = new Date().toISOString();
+
+  const payload: DbUser = existing
+    ? {
+        ...existing,
+        name: order.customer_name || existing.name,
+        email: order.email || existing.email,
+        city: order.city || existing.city,
+        orders_count: (existing.orders_count || 0) + 1,
+        total_spent: (existing.total_spent || 0) + (order.total || 0),
+        last_active: now,
+      }
+    : {
+        id: `usr_${cleanPhone}`,
+        name: order.customer_name,
+        phone: order.phone,
+        email: order.email,
+        city: order.city,
+        orders_count: 1,
+        total_spent: order.total || 0,
+        last_active: now,
+        created_at: now,
+      };
+
+  if (isFirebaseConfigured()) {
+    await fsSetDoc("users", payload);
+  } else {
+    const state = readLocalState();
+    const idx = state.users.findIndex((u) => u.id === payload.id);
+    if (idx >= 0) state.users[idx] = payload;
+    else state.users.unshift(payload);
+    writeLocalState(state);
+  }
+}
+
+// ============================================================================
+// AUDIT LOGS
+// ============================================================================
+export async function getAuditLogs(): Promise<DbAuditLog[]> {
+  return tryFirestore(
+    async () => sortByDateDesc(await fsListCollection<DbAuditLog>("audit_logs")).slice(0, 100),
+    () => sortByDateDesc(readLocalState().auditLogs).slice(0, 100)
+  );
+}
+
+export async function addAuditLog(log: Omit<DbAuditLog, "id" | "created_at">): Promise<void> {
+  const payload: DbAuditLog = {
+    ...log,
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    created_at: new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured()) {
+    try {
+      await fsSetDoc("audit_logs", payload);
+    } catch {
+      // non-blocking
+    }
+  } else {
+    const state = readLocalState();
+    state.auditLogs.unshift(payload);
+    state.auditLogs = state.auditLogs.slice(0, 100);
+    writeLocalState(state);
+  }
 }

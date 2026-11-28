@@ -6741,3 +6741,45 @@
   }
 }
 
+
+.googleAuthBtn {
+  width: 100%;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--shop-line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--shop-pepper);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.googleAuthBtn:hover:not(:disabled) {
+  background: var(--shop-flour);
+  border-color: #bfa98e;
+}
+
+.authDivider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+  color: var(--shop-soot);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.authDivider::before,
+.authDivider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--shop-line);
+}

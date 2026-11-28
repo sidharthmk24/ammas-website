@@ -1,24 +1,26 @@
-import { NextResponse } from "next/server";
-import { fetchAuditLogs, fetchAllUsers } from "@/app/lib/admin-store";
-import { isSupabaseConfigured } from "@/app/lib/supabase";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/app/lib/admin-auth";
+import { getAuditLogs, getUsers } from "@/app/lib/admin-store";
+import { getFirebaseConfigSummary } from "@/app/lib/firebase-admin";
 
-export async function GET(request: Request) {
+export async function GET(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   try {
-    const { searchParams } = new URL(request.url);
-    const type = searchParams.get("type");
-
+    const type = req.nextUrl.searchParams.get("type");
     if (type === "users") {
-      const users = await fetchAllUsers();
-      return NextResponse.json({ success: true, users });
+      const users = await getUsers();
+      return NextResponse.json({ users });
     }
 
-    const logs = await fetchAuditLogs();
+    const logs = await getAuditLogs();
     return NextResponse.json({
-      success: true,
       logs,
-      supabaseConnected: isSupabaseConfigured(),
+      firebase: getFirebaseConfigSummary(),
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to fetch logs" }, { status: 500 });
+  } catch (err) {
+    console.error("GET /api/admin/audit-logs failed:", err);
+    return NextResponse.json({ error: "Failed to load audit logs." }, { status: 500 });
   }
 }
