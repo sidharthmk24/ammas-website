@@ -36,6 +36,18 @@ export async function POST(req: NextRequest) {
         .replace(/(^-|-$)/g, "");
 
     const price = Number(body.price) || 125;
+    const primaryImage = body.image?.trim() || "/shop/delivery-parcel.jpg";
+    const extraImages = Array.isArray(body.images)
+      ? body.images.map((u) => (typeof u === "string" ? u.trim() : "")).filter(Boolean)
+      : [];
+    const gallery = Array.from(
+      new Set([
+        primaryImage,
+        ...extraImages,
+        ...(body.secondaryImage?.trim() ? [body.secondaryImage.trim()] : []),
+      ])
+    );
+
     const product: DbProduct = {
       id: slug,
       name: body.name.trim(),
@@ -45,8 +57,9 @@ export async function POST(req: NextRequest) {
       description: body.description?.trim() || "",
       price,
       in_stock: body.in_stock !== false,
-      image: body.image?.trim() || "/shop/delivery-parcel.jpg",
-      secondaryImage: body.secondaryImage?.trim() || body.image?.trim() || "/shop/delivery-parcel.jpg",
+      image: gallery[0] || "/shop/delivery-parcel.jpg",
+      secondaryImage: gallery[1] || gallery[0] || "/shop/delivery-parcel.jpg",
+      images: gallery,
       badge: body.badge?.trim() || "Family favourite",
       packSizes:
         Array.isArray(body.packSizes) && body.packSizes.length > 0

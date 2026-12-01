@@ -40,7 +40,7 @@ export function KitchenCategories() {
           </Link>
         ))}
       </div>
-      <Link className="button button-green kitchen-cta" href="/categories">Explore Products</Link>
+      <Link className="button button-green kitchen-cta" href="/shop/all">Explore Products</Link>
     </section>
   );
 }

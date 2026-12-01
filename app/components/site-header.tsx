@@ -2,23 +2,80 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { products as fallbackProducts, type PantryProduct } from "../shop/data";
 import { Icon } from "./site-icons";
 import { useSite } from "./providers";
 
 const navigation = [
   { label: "Home", href: "/" },
   { label: "Shop", href: "/shop/all" },
-  { label: "Reciepies", href: "/categories" },
+  // { label: "Reciepies", href: "/categories" },
   { label: "Our Story", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];
 
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [catalogProducts, setCatalogProducts] = useState<PantryProduct[]>(fallbackProducts);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const pathname = usePathname();
-  const { cartCount } = useSite();
+  const router = useRouter();
+  const { cartCount, wishlistCount } = useSite();
+
+  const isCatalogPage = pathname === "/shop/all" || pathname.startsWith("/collections") || pathname.startsWith("/categories");
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    searchInputRef.current?.focus();
+    fetch("/api/admin/products")
+      .then((r) => r.json())
+      .then((data: { products?: PantryProduct[] }) => {
+        if (Array.isArray(data.products) && data.products.length > 0) {
+          setCatalogProducts(data.products);
+        }
+      })
+      .catch(() => {});
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(event.target as Node)) {
+        setSearchOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [searchOpen]);
+
+  function updateSearch(nextValue: string) {
+    setSearchTerm(nextValue);
+    window.dispatchEvent(new CustomEvent("ammas-header-search", { detail: { query: nextValue } }));
+  }
+
+  const matchedProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return [];
+    return catalogProducts
+      .filter((p) =>
+        `${p.name} ${p.shortName || ""} ${p.category || ""} ${p.description || ""}`.toLowerCase().includes(q)
+      )
+      .slice(0, 5);
+  }, [catalogProducts, searchTerm]);
 
   const isCurrent = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -45,11 +102,68 @@ export function SiteHeader() {
         </nav>
 
         <div className="header-actions">
-          <Link className="header-icon" href="/search" aria-label="Search recipes and pantry">
-            <Icon name="search" />
-          </Link>
-          <Link className="header-icon favorites-link" href="/favorites" aria-label="Favorites">
+          <div ref={searchWrapRef} className={`header-search-wrap ${searchOpen ? "header-search-open" : ""}`}>
+            <button
+              type="button"
+              className="header-icon"
+              aria-label="Search products"
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen((open) => !open)}
+            >
+              <Icon name="search" />
+            </button>
+            <div className="header-search-field">
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchTerm}
+                onChange={(e) => updateSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isCatalogPage && searchTerm.trim()) {
+                    setSearchOpen(false);
+                    router.push(`/shop/all?q=${encodeURIComponent(searchTerm.trim())}`);
+                  }
+                }}
+                placeholder="Search spices, blends…"
+                aria-label="Search products"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="header-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => updateSearch("")}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            {searchOpen && !isCatalogPage && searchTerm.trim().length > 0 && (
+              <div className="header-search-results" role="listbox" aria-label="Matching products">
+                {matchedProducts.length > 0 ? (
+                  matchedProducts.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/products/${item.id}`}
+                      className="header-search-item"
+                      onClick={() => setSearchOpen(false)}
+                    >
+                      <img src={item.image || "/shop/delivery-parcel.jpg"} alt="" />
+                      <span>
+                        <strong>{item.name}</strong>
+                        <small>₹{item.price}</small>
+                      </span>
+                    </Link>
+                  ))
+                ) : (
+                  <div className="header-search-empty">No products match “{searchTerm}”.</div>
+                )}
+              </div>
+            )}
+          </div>
+          <Link className="header-icon favorites-link" href="/favorites" aria-label={`Favorites, ${wishlistCount} items`}>
             <Icon name="heart" />
+            {wishlistCount > 0 && <span className="cart-count">{wishlistCount}</span>}
           </Link>
           <Link className="header-icon cart-link" href="/cart" aria-label={`Shopping bag, ${cartCount} items`}>
             <Icon name="cart" />

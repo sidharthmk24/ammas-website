@@ -15,6 +15,7 @@ export interface DbProduct {
   in_stock: boolean;
   image: string;
   secondaryImage?: string;
+  images?: string[];
   badge: string;
   packSizes: DbPackSize[];
   origin?: string;

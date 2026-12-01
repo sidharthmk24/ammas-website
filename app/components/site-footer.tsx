@@ -21,11 +21,11 @@ export function SiteFooter() {
         <div className="footer-links-column">
           <nav className="footer-navigation" aria-label="Footer navigation">
             <Link href="/shop/all">Shop</Link>
-            <Link href="/categories">Collections</Link>
+            {/* <Link href="/categories">Collections</Link> */}
             <Link href="/about">Our Story</Link>
             <Link href="/contact">Contact</Link>
-            <Link href="/help">FAQs</Link>
-            <Link href="/terms">Terms</Link>
+            <Link href="/faqs">FAQs</Link>
+            {/* <Link href="/terms">Terms</Link> */}
           </nav>
           <div className="social-links" aria-label="Social media">
             <Link href="/contact" aria-label="Contact Amma’s Recipes"><Icon name="phone" /></Link>

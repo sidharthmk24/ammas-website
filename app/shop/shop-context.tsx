@@ -206,39 +206,49 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         if (Array.isArray(data.products) && data.products.length > 0) {
           const mapped: PantryProduct[] = data.products
             .filter((p) => p.in_stock !== false)
-            .map((p) => ({
-              id: p.id,
-              name: p.name,
-              shortName: p.shortName || p.name,
-              description: p.description,
-              image: p.image || "/shop/delivery-parcel.jpg",
-              secondaryImage: p.secondaryImage || p.image || "/shop/delivery-parcel.jpg",
-              imageAlt: p.name,
-              category: p.category,
-              label: p.badge || p.tagline || "Small-batch roast",
-              price: p.price,
-              packSizes:
-                Array.isArray(p.packSizes) && p.packSizes.length > 0
-                  ? p.packSizes.map((ps) => ({
-                      label: ps.label,
-                      grams: ps.grams ?? 500,
-                      price: ps.price,
-                    }))
-                  : [{ label: "500 g", grams: 500, price: p.price }],
-              origin: p.origin || "Coastal Karnataka — small-batch roast",
-              ingredients: p.ingredients || "Sun-dried whole spices",
-              ammaTip: p.ammaTip || "Add a spoonful towards the end of cooking for fresh aroma.",
-              pairsWith: Array.isArray(p.pairsWith) ? p.pairsWith : [],
-            }));
+            .map((p) => {
+              const gallery = Array.from(
+                new Set(
+                  [
+                    p.image,
+                    ...(Array.isArray(p.images) ? p.images : []),
+                    p.secondaryImage,
+                  ].filter((u): u is string => Boolean(u && u.trim()))
+                )
+              );
+              const primaryImg = gallery[0] || "/shop/delivery-parcel.jpg";
+              const secondaryImg = gallery[1] || primaryImg;
+              return {
+                id: p.id,
+                name: p.name,
+                shortName: p.shortName || p.name,
+                description: p.description,
+                image: primaryImg,
+                secondaryImage: secondaryImg,
+                images: gallery.length > 0 ? gallery : [primaryImg],
+                imageAlt: p.name,
+                category: p.category,
+                label: p.badge || p.tagline || "Small-batch roast",
+                price: p.price,
+                packSizes:
+                  Array.isArray(p.packSizes) && p.packSizes.length > 0
+                    ? p.packSizes.map((ps) => ({
+                        label: ps.label,
+                        grams: ps.grams ?? 500,
+                        price: ps.price,
+                      }))
+                    : [{ label: "500 g", grams: 500, price: p.price }],
+                origin: p.origin || "Coastal Karnataka — small-batch roast",
+                ingredients: p.ingredients || "Sun-dried whole spices",
+                ammaTip: p.ammaTip || "Add a spoonful towards the end of cooking for fresh aroma.",
+                pairsWith: Array.isArray(p.pairsWith) ? p.pairsWith : [],
+              };
+            });
           setProducts(mapped);
         }
       })
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [hydrated, state]);
 
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
@@ -269,6 +279,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const total = Math.max(0, subtotal - discount) + shipping;
   const itemCount = state.items.reduce((sum, item) => sum + item.quantity, 0);
   const items = state.items;
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem("ammas-cart-count", String(itemCount));
+    window.dispatchEvent(new CustomEvent("ammas-cart-sync", { detail: { count: itemCount } }));
+    window.dispatchEvent(new CustomEvent("ammas-wishlist-sync", { detail: { count: state.wishlist.length } }));
+  }, [hydrated, state, itemCount]);
 
   const addToCart = useCallback((productId: string, packSize: string, quantity = 1) => {
     setState((current) => {

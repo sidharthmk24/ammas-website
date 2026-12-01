@@ -11,6 +11,7 @@ export type PantryProduct = {
   description: string;
   image: string;
   secondaryImage: string;
+  images?: string[];
   imageAlt: string;
   category: string;
   label: string;

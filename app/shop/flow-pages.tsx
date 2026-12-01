@@ -105,12 +105,7 @@ export function CartPage() {
             </aside>
           </div>
         )}
-        {items.length > 0 && (
-          <section className={styles.cartPairings}>
-            <div className={styles.pairingHeading}><div><span className={styles.eyebrow}>A little extra goodness</span><h2>Make a pantry pair</h2><p>Picked to go with what’s already in your bag.</p></div>{bundle.length > 0 && <button className={styles.buttonOutline} type="button" onClick={() => bundle.forEach((product) => addToCart(product.id, product.packSizes[1].label))}>Add the pair <span aria-hidden="true">→</span></button>}</div>
-            <div className={styles.productGrid}>{pairings.map((product) => <ProductCard key={product.id} product={product} compact />)}</div>
-          </section>
-        )}
+  
       </div>
     </div>
   );
@@ -1047,8 +1042,8 @@ export function ReviewPage({ orderId = "" }: { orderId?: string }) {
 }
 
 export function SavedProductsPage() {
-  const { wishlist } = useShop();
-  const savedProducts = products.filter((product) => wishlist.includes(product.id));
+  const { wishlist, products: liveProducts } = useShop();
+  const savedProducts = liveProducts.filter((product) => wishlist.includes(product.id));
   return (
     <div className={styles.flowPage}>
       <div className={styles.contentWidth}>

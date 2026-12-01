@@ -88,6 +88,8 @@ export default function AdminPage() {
     price: 125,
     in_stock: true,
     image: "/shop/delivery-parcel.jpg",
+    extraImages: [] as string[],
+    extraImageInput: "",
     badge: "Family favourite",
     origin: "Stone-ground in small batches in Mangalore",
     ingredients: "Whole sun-dried spices, zero additives",
@@ -215,6 +217,8 @@ export default function AdminPage() {
       price: 125,
       in_stock: true,
       image: "/shop/delivery-parcel.jpg",
+      extraImages: [],
+      extraImageInput: "",
       badge: "Family favourite",
       origin: "Stone-ground in small batches in Mangalore",
       ingredients: "Whole sun-dried spices, zero additives",
@@ -226,6 +230,14 @@ export default function AdminPage() {
 
   function openEditProductModal(p: DbProduct) {
     setEditingProduct(p);
+    const extras = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(p.images) ? p.images : []),
+          ...(p.secondaryImage ? [p.secondaryImage] : []),
+        ].filter((u) => Boolean(u && u.trim() && u !== p.image))
+      )
+    );
     setProductForm({
       id: p.id,
       name: p.name,
@@ -234,6 +246,8 @@ export default function AdminPage() {
       price: p.price,
       in_stock: p.in_stock,
       image: p.image,
+      extraImages: extras,
+      extraImageInput: "",
       badge: p.badge,
       origin: p.origin || "",
       ingredients: p.ingredients || "",
@@ -262,6 +276,52 @@ export default function AdminPage() {
     }
   }
 
+  async function handleExtraImagesUpload(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingImage(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (res.ok && data.url) {
+          uploadedUrls.push(data.url);
+        }
+      }
+      if (uploadedUrls.length > 0) {
+        setProductForm((prev) => ({
+          ...prev,
+          extraImages: Array.from(new Set([...prev.extraImages, ...uploadedUrls])),
+        }));
+      } else {
+        alert("Image upload failed.");
+      }
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
+  }
+
+  function handleAddExtraImageUrl() {
+    const url = productForm.extraImageInput.trim();
+    if (!url) return;
+    setProductForm((prev) => ({
+      ...prev,
+      extraImages: prev.extraImages.includes(url) ? prev.extraImages : [...prev.extraImages, url],
+      extraImageInput: "",
+    }));
+  }
+
+  function handleRemoveExtraImage(index: number) {
+    setProductForm((prev) => ({
+      ...prev,
+      extraImages: prev.extraImages.filter((_, i) => i !== index),
+    }));
+  }
+
   async function handleSaveProduct(e: FormEvent) {
     e.preventDefault();
     const packSizes = productForm.packSizesText
@@ -282,6 +342,8 @@ export default function AdminPage() {
       price: Number(productForm.price),
       in_stock: productForm.in_stock,
       image: productForm.image,
+      secondaryImage: productForm.extraImages[0] || productForm.image,
+      images: Array.from(new Set([productForm.image, ...productForm.extraImages].filter((u) => Boolean(u && u.trim())))),
       badge: productForm.badge,
       origin: productForm.origin,
       ingredients: productForm.ingredients,
@@ -1181,7 +1243,7 @@ FIREBASE_STORAGE_BUCKET=your-project-id.firebasestorage.app`}
                 />
               </div>
               <div className={styles.formField}>
-                <label>Product Image (Upload file or paste URL)</label>
+                <label>Primary Product Image (Upload file or paste URL)</label>
                 <div className={styles.uploadRow}>
                   <input
                     type="text"
@@ -1193,6 +1255,51 @@ FIREBASE_STORAGE_BUCKET=your-project-id.firebasestorage.app`}
                   <input type="file" accept="image/*" onChange={handleImageUpload} disabled={uploadingImage} />
                 </div>
                 {uploadingImage && <small>Uploading image…</small>}
+              </div>
+              <div className={styles.formField}>
+                <label>Additional Hover / Carousel Photos (3s timed hover carousel)</label>
+                <div className={styles.uploadRow}>
+                  <input
+                    type="text"
+                    value={productForm.extraImageInput}
+                    onChange={(e) => setProductForm((p) => ({ ...p, extraImageInput: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddExtraImageUrl();
+                      }
+                    }}
+                    placeholder="Paste extra photo URL and click Add"
+                    style={{ flex: 1 }}
+                  />
+                  <button type="button" className={styles.secondaryBtn} onClick={handleAddExtraImageUrl}>
+                    + Add URL
+                  </button>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleExtraImagesUpload}
+                    disabled={uploadingImage}
+                  />
+                </div>
+                {productForm.extraImages.length > 0 && (
+                  <div className={styles.galleryPreviewGrid}>
+                    {productForm.extraImages.map((imgUrl, idx) => (
+                      <div key={imgUrl + idx} className={styles.galleryPreviewItem}>
+                        <img src={imgUrl} alt={`Extra photo ${idx + 2}`} />
+                        <button
+                          type="button"
+                          className={styles.galleryRemoveBtn}
+                          onClick={() => handleRemoveExtraImage(idx)}
+                          aria-label={`Remove photo ${idx + 2}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className={styles.formField}>
                 <label>Description</label>
