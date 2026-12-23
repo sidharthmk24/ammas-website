@@ -2,9 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { Icon } from "./site-icons";
-import { useSite } from "./providers";
+import { useRouter } from "next/navigation";
+import { useShop } from "../shop/shop-context";
 
 export type PantryProduct = {
   name: string;
@@ -20,29 +19,19 @@ export type PantryProduct = {
 };
 
 export function ProductCard({ product }: { product: PantryProduct }) {
-  const [added, setAdded] = useState(false);
-  const { addToCart } = useSite();
+  const { items, addToCart } = useShop();
+  const router = useRouter();
+  const packSize = product.size.includes("250") ? "250 g" : "500 g";
+  const inCart = items.some((i) => i.productId === product.slug && i.packSize === packSize);
 
   function add(e: React.MouseEvent<HTMLButtonElement>) {
     e.preventDefault();
     e.stopPropagation();
-    addToCart();
-    try {
-      const raw = window.localStorage.getItem("ammas-recipes-shop-v1");
-      const parsed = raw ? JSON.parse(raw) : { items: [] };
-      const items = Array.isArray(parsed.items) ? parsed.items : [];
-      const pid = product.slug;
-      const existing = items.find((i: any) => i.productId === pid);
-      if (existing) {
-        existing.quantity += 1;
-      } else {
-        items.push({ productId: pid, packSize: product.size.includes("250") ? "250 g" : "500 g", quantity: 1 });
-      }
-      parsed.items = items;
-      window.localStorage.setItem("ammas-recipes-shop-v1", JSON.stringify(parsed));
-    } catch {}
-    setAdded(true);
-    window.setTimeout(() => setAdded(false), 1800);
+    if (inCart) {
+      router.push("/checkout");
+      return;
+    }
+    addToCart(product.slug, packSize, 1);
   }
 
   const hasHoverImage = Boolean(product.hoverImage);
@@ -99,12 +88,12 @@ export function ProductCard({ product }: { product: PantryProduct }) {
         <span className="pantry-size">{product.size}</span>
         <span className="pantry-price">₹{product.price}</span>
         <button
-          className={`pantry-add ${added ? "is-added" : ""}`}
+          className={`pantry-add ${inCart ? "is-added" : ""}`}
           type="button"
           onClick={add}
-          aria-label={`Add ${product.name} to basket`}
+          aria-label={inCart ? `Buy ${product.name} now` : `Add ${product.name} to cart`}
         >
-          {added ? "Added to basket ✓" : "Add to cart"}
+          {inCart ? "Buy now →" : "Add to cart"}
         </button>
       </div>
     </article>

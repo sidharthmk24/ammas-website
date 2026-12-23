@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { products as initialProducts, productById, type PantryProduct } from "./data";
 import type { DbProduct } from "@/app/lib/admin-types";
@@ -178,6 +178,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<PantryProduct[]>(initialProducts);
   const [hydrated, setHydrated] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const pendingActionRef = useRef<
+    | { type: "cart"; productId: string; packSize: string; quantity: number }
+    | { type: "wishlist"; productId: string }
+    | null
+  >(null);
 
   const getProduct = useCallback(
     (id: string) => products.find((p) => p.id === id) ?? productById(id),
@@ -288,19 +293,53 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent("ammas-wishlist-sync", { detail: { count: state.wishlist.length } }));
   }, [hydrated, state, itemCount]);
 
-  const addToCart = useCallback((productId: string, packSize: string, quantity = 1) => {
-    setState((current) => {
-      const existing = current.items.find((item) => item.productId === productId && item.packSize === packSize);
-      const items = existing
+  const applyPendingAction = useCallback((current: StoredShopState): StoredShopState => {
+    const pending = pendingActionRef.current;
+    if (!pending) return current;
+    pendingActionRef.current = null;
+    if (pending.type === "cart") {
+      const existing = current.items.find(
+        (item) => item.productId === pending.productId && item.packSize === pending.packSize
+      );
+      const nextItems = existing
         ? current.items.map((item) =>
-            item.productId === productId && item.packSize === packSize
-              ? { ...item, quantity: item.quantity + quantity }
-              : item,
+            item.productId === pending.productId && item.packSize === pending.packSize
+              ? { ...item, quantity: item.quantity + pending.quantity }
+              : item
           )
-        : [...current.items, { productId, packSize, quantity }];
-      return { ...current, items };
-    });
+        : [...current.items, { productId: pending.productId, packSize: pending.packSize, quantity: pending.quantity }];
+      return { ...current, items: nextItems };
+    }
+    if (pending.type === "wishlist") {
+      const nextWishlist = current.wishlist.includes(pending.productId)
+        ? current.wishlist
+        : [...current.wishlist, pending.productId];
+      return { ...current, wishlist: nextWishlist };
+    }
+    return current;
   }, []);
+
+  const addToCart = useCallback(
+    (productId: string, packSize: string, quantity = 1) => {
+      if (!state.isAuthenticated) {
+        pendingActionRef.current = { type: "cart", productId, packSize, quantity };
+        setLoginModalOpen(true);
+        return;
+      }
+      setState((current) => {
+        const existing = current.items.find((item) => item.productId === productId && item.packSize === packSize);
+        const items = existing
+          ? current.items.map((item) =>
+              item.productId === productId && item.packSize === packSize
+                ? { ...item, quantity: item.quantity + quantity }
+                : item,
+            )
+          : [...current.items, { productId, packSize, quantity }];
+        return { ...current, items };
+      });
+    },
+    [state.isAuthenticated]
+  );
 
   const setQuantity = useCallback((productId: string, packSize: string, quantity: number) => {
     setState((current) => ({
@@ -422,7 +461,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       const isEmail = cleanId.includes("@");
       const cleanName = name?.trim();
       const derivedName = cleanName || current.profile.name || (isEmail ? cleanId.split("@")[0] : "Pantry Friend");
-      return {
+      const nextState: StoredShopState = {
         ...current,
         isAuthenticated: true,
         profile: {
@@ -432,9 +471,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           name: derivedName,
         },
       };
+      return applyPendingAction(nextState);
     });
     setLoginModalOpen(false);
-  }, []);
+  }, [applyPendingAction]);
 
   const logout = useCallback(() => {
     signOutFirebase().catch(() => {});
@@ -459,9 +499,22 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setState((current) => ({ ...current, servicePin: pin }));
   }, []);
 
-  const toggleWishlist = useCallback((productId: string) => {
-    setState((current) => ({ ...current, wishlist: current.wishlist.includes(productId) ? current.wishlist.filter((id) => id !== productId) : [...current.wishlist, productId] }));
-  }, []);
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      if (!state.isAuthenticated) {
+        pendingActionRef.current = { type: "wishlist", productId };
+        setLoginModalOpen(true);
+        return;
+      }
+      setState((current) => ({
+        ...current,
+        wishlist: current.wishlist.includes(productId)
+          ? current.wishlist.filter((id) => id !== productId)
+          : [...current.wishlist, productId],
+      }));
+    },
+    [state.isAuthenticated]
+  );
 
   const advanceTracking = useCallback((orderId: string) => {
     const advance = (existing: ShopOrder) => existing.id === orderId ? { ...existing, trackingStep: Math.min(4, existing.trackingStep + 1) } : existing;

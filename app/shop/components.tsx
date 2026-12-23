@@ -580,17 +580,16 @@ export function LoginModal() {
         </button>
 
         <div className={styles.loginModalHeader}>
-          <span className={styles.loginModalBadge}>From Amma’s kitchen</span>
           <h2 id="login-modal-title">
-            {mode === "signin" ? "Sign in to your kitchen" : "Create your kitchen account"}
+            {mode === "signin" ? "Sign in to continue" : "Create your account"}
           </h2>
           <p>
-            Access your live spice dispatches, previous orders, and kitchen pantry favourites.
+            Sign in to save favourites and add items to your bag.
           </p>
         </div>
 
         <div className={styles.loginModalForm}>
-          <button
+          {/* <button
             type="button"
             className={styles.googleAuthBtn}
             onClick={handleGoogleAuth}
@@ -603,9 +602,9 @@ export function LoginModal() {
               <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c.9-2.9 3.6-5 6.8-5z" />
             </svg>
             <span>Continue with Google</span>
-          </button>
+          </button> */}
 
-          <div className={styles.authDivider}><span>or with email</span></div>
+          {/* <div className={styles.authDivider}><span>or with email</span></div> */}
 
           <form className={styles.loginModalForm} onSubmit={handleEmailAuth}>
             {mode === "signup" && (
@@ -658,7 +657,7 @@ export function LoginModal() {
               type="submit"
               className={styles.buttonPrimary}
               disabled={loading}
-              style={{ width: "100%", justifyContent: "center" }}
+              style={{ width: "100%", justifyContent: "center", marginTop: "10px" }}
             >
               {loading
                 ? "Please wait..."
@@ -676,13 +675,11 @@ export function LoginModal() {
               }}
             >
               {mode === "signin"
-                ? "New to Amma’s Recipes? Create an account"
+                ? "Create an account"
                 : "Already have an account? Sign in"}
             </button>
 
-            <p className={styles.loginTrustNote}>
-              <span>🔒</span> Secured by Firebase Authentication. We keep your details private.
-            </p>
+         
           </form>
         </div>
       </div>
@@ -741,10 +738,11 @@ export function Breadcrumbs({ items }: { items: { label: string; href?: string }
 }
 
 export function ProductCard({ product, compact = false }: { product: PantryProduct; compact?: boolean }) {
-  const { addToCart, wishlist, toggleWishlist } = useShop();
+  const { items, addToCart, wishlist, toggleWishlist } = useShop();
+  const router = useRouter();
   const firstPack = product.packSizes[1] ?? product.packSizes[0];
   const isSaved = wishlist.includes(product.id);
-  const [justAdded, setJustAdded] = useState(false);
+  const isInCart = items.some((item) => item.productId === product.id && item.packSize === firstPack.label);
   const [isHovered, setIsHovered] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -777,9 +775,11 @@ export function ProductCard({ product, compact = false }: { product: PantryProdu
   }, [isHovered, photos.length]);
 
   function handleAdd() {
+    if (isInCart) {
+      router.push("/checkout");
+      return;
+    }
     addToCart(product.id, firstPack.label);
-    setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1800);
   }
 
   return (
@@ -845,12 +845,12 @@ export function ProductCard({ product, compact = false }: { product: PantryProdu
         <span className={styles.productCardSize}>{firstPack.label}</span>
         <span className={styles.productCardPrice}>{formatPrice(firstPack.price)}</span>
         <button
-          className={`${styles.pantryAddBtn} ${justAdded ? styles.pantryAddBtnAdded : ""}`}
+          className={`${styles.pantryAddBtn} ${isInCart ? styles.pantryAddBtnAdded : ""}`}
           type="button"
           onClick={handleAdd}
-          aria-label={"Add " + product.name + " to bag"}
+          aria-label={isInCart ? `Buy ${product.name} now` : `Add ${product.name} to bag`}
         >
-          {justAdded ? "Added to cart ✓" : "Add to cart"}
+          {isInCart ? "Buy now →" : "Add to cart"}
         </button>
       </div>
     </article>
@@ -1382,31 +1382,6 @@ export function ProductPage({ productId }: { productId: string }) {
               <span>Choose your pack</span>
               <div>{product.packSizes.map((pack) => <button className={packSize === pack.label ? styles.packSelected : ""} key={pack.label} type="button" onClick={() => { setPackSize(pack.label); setAdded(false); }}><strong>{pack.label}</strong><small>{formatPrice(pack.price)}</small></button>)}</div>
             </div>
-            <div className={styles.purchaseRow}>
-              <div className={styles.quantityControl} aria-label="Quantity">
-                <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Decrease quantity">−</button>
-                <span aria-live="polite">{quantity}</span>
-                <button type="button" onClick={() => setQuantity((value) => Math.min(10, value + 1))} aria-label="Increase quantity">+</button>
-              </div>
-              {added ? (
-                <button
-                  className={`${styles.buttonPrimary} ${animatingAdd ? styles.buttonAdded : ""}`}
-                  type="button"
-                  onClick={() => router.push("/checkout")}
-                >
-                  Buy now <ShopIcon name="arrow" />
-                </button>
-              ) : (
-                <button
-                  className={styles.buttonPrimary}
-                  type="button"
-                  onClick={() => addAndShowBag(false)}
-                >
-                  Add to bag <ShopIcon name="bag" />
-                </button>
-              )}
-            </div>
-            {added && <p className={styles.successLine} role="status"><ShopIcon name="check" /> Added to your bag. <Link href="/cart">View bag</Link></p>}
 
             <div className={styles.deliveryDetailsCard}>
               <h2 className={styles.deliveryDetailsTitle}>Delivery details</h2>
@@ -1488,6 +1463,34 @@ export function ProductPage({ productId }: { productId: string }) {
             >
               <p>Delivery availability and timing are confirmed at checkout. If anything does not feel right, visit your account to start a return request.</p>
             </ProductAccordionItem>
+
+            <div className={styles.stickyPurchaseBar}>
+              <div className={styles.purchaseRow}>
+                <div className={styles.quantityControl} aria-label="Quantity">
+                  <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Decrease quantity">−</button>
+                  <span aria-live="polite">{quantity}</span>
+                  <button type="button" onClick={() => setQuantity((value) => Math.min(10, value + 1))} aria-label="Increase quantity">+</button>
+                </div>
+                {added ? (
+                  <button
+                    className={`${styles.buttonPrimary} ${animatingAdd ? styles.buttonAdded : ""}`}
+                    type="button"
+                    onClick={() => router.push("/checkout")}
+                  >
+                    Buy now <ShopIcon name="arrow" />
+                  </button>
+                ) : (
+                  <button
+                    className={styles.buttonPrimary}
+                    type="button"
+                    onClick={() => addAndShowBag(false)}
+                  >
+                    Add to bag <ShopIcon name="bag" />
+                  </button>
+                )}
+              </div>
+              {added && <p className={styles.successLine} role="status"><ShopIcon name="check" /> Added to your bag. <Link href="/cart">View bag</Link></p>}
+            </div>
           </div>
         </section>
 

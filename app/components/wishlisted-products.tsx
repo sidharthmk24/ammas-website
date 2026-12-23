@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ProductCard } from "../shop/components";
+import { LoginModal, ProductCard } from "../shop/components";
 import { ShopProvider, useShop } from "../shop/shop-context";
 import styles from "../shop/shop.module.css";
 
@@ -43,6 +43,7 @@ export function WishlistedProducts() {
   return (
     <ShopProvider>
       <WishlistedProductsGrid />
+      <LoginModal />
     </ShopProvider>
   );
 }

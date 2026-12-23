@@ -111,12 +111,51 @@ export function CartPage() {
   );
 }
 
+type RazorpayPaymentResponse = {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+};
+
+type RazorpayInstance = {
+  open: () => void;
+  on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+};
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function CheckoutPage() {
   const { items, subtotal, discount, shipping, total, placeOrder, hydrated, profile, saveProfile, servicePin, saveServicePin } = useShop();
   const router = useRouter();
   const [loginMode, setLoginMode] = useState<"guest" | "otp" | "google">("guest");
   const [name, setName] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("UPI");
+  const [paymentMethod, setPaymentMethod] = useState("Razorpay");
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
   const [deliverySlot, setDeliverySlot] = useState("Any time, please");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -202,17 +241,7 @@ export function CheckoutPage() {
     setPinMessage("PIN confirmed. Fast express courier coverage available.");
   }
 
-  function submitOrder(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (loginMode === "otp" && !otpVerified) {
-      setOtpFeedback("Please verify your phone number using the OTP code before placing the order.");
-      return;
-    }
-    if (!pinChecked) {
-      setPinMessage("Check the delivery PIN before placing your order.");
-      return;
-    }
-    const form = new FormData(event.currentTarget);
+  function finalizeOrder(form: FormData, resolvedPaymentMethod: string) {
     const order = placeOrder({
       customerName: effectiveName || String(form.get("name") ?? ""),
       phone: effectivePhone || String(form.get("phone") ?? ""),
@@ -223,11 +252,10 @@ export function CheckoutPage() {
       state: String(form.get("state") ?? ""),
       pincode: effectivePin,
       deliverySlot,
-      paymentMethod,
+      paymentMethod: resolvedPaymentMethod,
       notifications,
     });
     if (order) {
-      // Sync to Admin CMS and Supabase
       fetch("/api/admin/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -262,6 +290,113 @@ export function CheckoutPage() {
     }
   }
 
+  async function submitOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPaymentError("");
+    if (loginMode === "otp" && !otpVerified) {
+      setOtpFeedback("Please verify your phone number using the OTP code before placing the order.");
+      return;
+    }
+    if (!pinChecked) {
+      setPinMessage("Check the delivery PIN before placing your order.");
+      return;
+    }
+
+    const form = new FormData(event.currentTarget);
+
+    if (paymentMethod === "Cash on delivery") {
+      finalizeOrder(form, "Cash on delivery");
+      return;
+    }
+
+    setPaymentLoading(true);
+    try {
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        setPaymentError("Unable to load Razorpay Checkout. Please check your connection and try again.");
+        setPaymentLoading(false);
+        return;
+      }
+
+      const orderRes = await fetch("/api/razorpay/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: total,
+          currency: "INR",
+          notes: {
+            customer_name: effectiveName || String(form.get("name") ?? ""),
+            phone: effectivePhone || String(form.get("phone") ?? ""),
+          },
+        }),
+      });
+      const orderData = (await orderRes.json()) as {
+        orderId?: string;
+        amount?: number;
+        currency?: string;
+        keyId?: string;
+        error?: string;
+      };
+
+      if (!orderRes.ok || !orderData.orderId || !orderData.keyId) {
+        setPaymentError(orderData.error || "Could not start Razorpay payment.");
+        setPaymentLoading(false);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: "Amma’s Recipes",
+        description: "Pantry Order",
+        order_id: orderData.orderId,
+        prefill: {
+          name: effectiveName || String(form.get("name") ?? ""),
+          email: effectiveEmail || String(form.get("email") ?? ""),
+          contact: effectivePhone || String(form.get("phone") ?? ""),
+        },
+        theme: { color: "#3a491d" },
+        modal: {
+          ondismiss: () => {
+            setPaymentLoading(false);
+            setPaymentError("Payment cancelled. You can try again or choose Cash on delivery.");
+          },
+        },
+        handler: async (response: RazorpayPaymentResponse) => {
+          try {
+            const verifyRes = await fetch("/api/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(response),
+            });
+            const verifyData = (await verifyRes.json()) as { verified?: boolean; error?: string };
+            if (!verifyRes.ok || !verifyData.verified) {
+              setPaymentError(verifyData.error || "Payment verification failed.");
+              setPaymentLoading(false);
+              return;
+            }
+            setPaymentLoading(false);
+            finalizeOrder(form, `Razorpay (${response.razorpay_payment_id})`);
+          } catch {
+            setPaymentError("Could not verify payment. Please contact support if charged.");
+            setPaymentLoading(false);
+          }
+        },
+      });
+
+      rzp.on("payment.failed", (failure) => {
+        setPaymentLoading(false);
+        setPaymentError(failure?.error?.description || "Payment failed. Please try again.");
+      });
+
+      rzp.open();
+    } catch {
+      setPaymentLoading(false);
+      setPaymentError("Network error while starting Razorpay payment.");
+    }
+  }
+
   if (!hydrated) return <div className={styles.flowPage}><div className={styles.contentWidth}><div className={styles.loadingBox}>Getting checkout ready…</div></div></div>;
   if (items.length === 0) {
     return <div className={styles.flowPage}><div className={styles.contentWidth}><Breadcrumbs items={[{ label: "Checkout" }]} /><div className={styles.emptyBag}><h2>Your bag is ready when you are.</h2><p>Add a pantry favourite before continuing to checkout.</p><Link className={styles.buttonPrimary} href="/shop/all">Browse the pantry</Link></div></div></div>;
@@ -271,7 +406,7 @@ export function CheckoutPage() {
     <div className={styles.flowPage}>
       <div className={styles.contentWidth}>
         <Breadcrumbs items={[{ label: "Your bag", href: "/cart" }, { label: "Checkout" }]} />
-        <div className={styles.flowHeading}><div><span className={styles.eyebrow}>Just a few details</span><h1>Let’s get it to your home.</h1></div><span className={styles.checkoutSteps}>Bag <b>›</b> Delivery <b>›</b> Payment</span></div>
+        <div className={styles.flowHeading}><div><h1>Let’s get it to your home.</h1></div><span className={styles.checkoutSteps}>Bag <b>›</b> Delivery <b>›</b> Payment</span></div>
         <form className={styles.checkoutLayout} onSubmit={submitOrder}>
           <div className={styles.checkoutForms}>
             <section className={styles.checkoutCard}>
@@ -314,11 +449,33 @@ export function CheckoutPage() {
               </div>
             </section>
             <section className={styles.checkoutCard}>
-              <div className={styles.checkoutSectionTitle}><span>04</span><div><h2>Choose how to pay</h2><p>Pick the option that feels right for you.</p></div></div>
+              <div className={styles.checkoutSectionTitle}><span>04</span><div><h2>Choose how to pay</h2><p>Pay securely online with Razorpay or choose Cash on delivery.</p></div></div>
               <div className={styles.paymentOptions}>
-                {["UPI", "Card", "Cash on delivery", "Wallet"].map((method) => <label className={paymentMethod === method ? styles.optionSelected : ""} key={method}><input type="radio" name="payment" checked={paymentMethod === method} onChange={() => setPaymentMethod(method)} /><span>{method === "Card" ? "Credit or debit card" : method}</span>{paymentMethod === method && <small>Selected</small>}</label>)}
+                {[
+                  { id: "Razorpay", label: "Razorpay (UPI, Cards, NetBanking, Wallets)" },
+                  { id: "Cash on delivery", label: "Cash on delivery" },
+                ].map((method) => (
+                  <label className={paymentMethod === method.id ? styles.optionSelected : ""} key={method.id}>
+                    <input
+                      type="radio"
+                      name="payment"
+                      checked={paymentMethod === method.id}
+                      onChange={() => {
+                        setPaymentMethod(method.id);
+                        setPaymentError("");
+                      }}
+                    />
+                    <span>{method.label}</span>
+                    {paymentMethod === method.id && <small>Selected</small>}
+                  </label>
+                ))}
               </div>
-              <p className={styles.paymentFineprint}>Payment is part of this local shop preview. No payment details are collected.</p>
+              {paymentError && <p className={styles.formHint} style={{ color: "#962314", fontWeight: 600 }} role="alert">{paymentError}</p>}
+              <p className={styles.paymentFineprint}>
+                {paymentMethod === "Razorpay"
+                  ? "Secured by Razorpay. Supports Google Pay, PhonePe, Paytm, Visa, Mastercard, RuPay & NetBanking."
+                  : "Pay with cash or UPI at your doorstep when your order arrives."}
+              </p>
             </section>
             <section className={styles.checkoutCard}>
               <div className={styles.checkoutSectionTitle}><span>05</span><div><h2>Delivery updates</h2><p>Choose where this preview should show your order updates.</p></div></div>
@@ -339,7 +496,13 @@ export function CheckoutPage() {
             })}</div>
             <div className={styles.summaryRows}><div><span>Subtotal</span><span>{formatPrice(subtotal)}</span></div>{discount > 0 && <div><span>Offer savings</span><span>−{formatPrice(discount)}</span></div>}<div><span>Delivery</span><span>{shipping === 0 ? "Free" : formatPrice(shipping)}</span></div></div>
             <div className={styles.summaryTotal}><span>Total</span><strong>{formatPrice(total)}</strong></div>
-            <button className={styles.buttonPrimary + " " + styles.fullButton} type="submit" disabled={(loginMode === "otp" && !otpVerified) || !pinChecked}>Place my order <span aria-hidden="true">→</span></button>
+            <button className={styles.buttonPrimary + " " + styles.fullButton} type="submit" disabled={paymentLoading || (loginMode === "otp" && !otpVerified) || !pinChecked}>
+              {paymentLoading
+                ? "Opening Razorpay…"
+                : paymentMethod === "Razorpay"
+                ? `Pay ${formatPrice(total)} with Razorpay →`
+                : "Place my order →"}
+            </button>
             <p className={styles.checkoutLegal}>By placing your order, you agree to our <Link href="/terms">terms of service</Link>.</p>
             <div className={styles.checkoutEco}><span aria-hidden="true">✳</span> Packed thoughtfully, with less waste in mind.</div>
           </aside>

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { ProductCard, type PantryProduct } from "./product-card";
 import { AmmaIllustration } from "./amma-illustration";
+import { ShopProvider } from "../shop/shop-context";
+import { LoginModal } from "../shop/components";
 
 const products: PantryProduct[] = [
   {
@@ -123,9 +125,12 @@ export function PopularProducts() {
           </button>
         </div>
       </div>
-      <div className={`pantry-grid ${page ? "pantry-grid-next" : ""}`} aria-live="polite">
-        {pageProducts.map((product) => <ProductCard key={product.name} product={product} />)}
-      </div>
+      <ShopProvider>
+        <div className={`pantry-grid ${page ? "pantry-grid-next" : ""}`} aria-live="polite">
+          {pageProducts.map((product) => <ProductCard key={product.name} product={product} />)}
+        </div>
+        <LoginModal />
+      </ShopProvider>
       <div className="amma-illustration" aria-hidden="true">
         <AmmaIllustration />
       </div>

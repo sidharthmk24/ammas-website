@@ -27,7 +27,8 @@ export function SiteHeader() {
   const router = useRouter();
   const { cartCount, wishlistCount } = useSite();
 
-  const isCatalogPage = pathname === "/shop/all" || pathname.startsWith("/collections") || pathname.startsWith("/categories");
+  const isCatalogPage =
+    pathname === "/shop/all" || pathname.startsWith("/collections") || pathname.startsWith("/categories");
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -194,7 +195,7 @@ export function SiteHeader() {
             </Link>
           ))}
           <Link href="/favorites" onClick={() => setMenuOpen(false)}>
-            Favorites
+            Favorites ({wishlistCount})
           </Link>
           <Link href="/cart" onClick={() => setMenuOpen(false)}>
             Shopping Bag ({cartCount})
