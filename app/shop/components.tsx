@@ -909,7 +909,7 @@ export function ShopChrome({ children, homeHref }: { children: ReactNode; homeHr
   void homeHref;
   return (
     <div className={styles.shopRoot}>
-      <Suspense fallback={<SiteHeader />}>
+      <Suspense fallback={<header className="site-header" aria-hidden="true" />}>
         <ChromeHeader />
       </Suspense>
       <main className={styles.shopMain}>{children}</main>
