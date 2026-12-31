@@ -1114,6 +1114,12 @@
   opacity: 1;
 }
 
+@media (hover: none) {
+  .wishButton {
+    opacity: 1;
+  }
+}
+
 .wishButton svg {
   width: 18px;
   height: 18px;
@@ -1686,6 +1692,8 @@
   min-height: 64px;
   padding: 14px 0;
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid var(--shop-line);
@@ -2161,12 +2169,10 @@
 }
 
 .stickyPurchaseBar {
-  position: sticky;
-  bottom: 0;
-  z-index: 20;
-  margin-top: 8px;
-  padding: 24px 0 14px;
-  background: linear-gradient(to top, var(--shop-salt) 76%, rgba(255, 252, 247, 0));
+  position: static;
+  margin-top: 12px;
+  padding: 12px 0 4px;
+  background: transparent;
 }
 
 .purchaseRow {
@@ -4479,6 +4485,7 @@
     right: 6px;
     width: 26px;
     height: 26px;
+    opacity: 1;
   }
 
   .wishButton svg {
@@ -4641,10 +4648,27 @@
 
   .catalogToolbar {
     min-height: 47px;
+    gap: 10px;
   }
 
   .catalogControls {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
     gap: 10px;
+  }
+
+  .sortControl {
+    flex: 1 1 170px;
+    min-width: 0;
+    font-size: 15px;
+  }
+
+  .sortControl .animatedSelect {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    font-size: 15px;
   }
 
   .catalogControls label {
@@ -7053,6 +7077,38 @@
   border-left: 3px solid #c85a32;
   border-radius: 6px !important;
   color: #a83818;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.loginLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.loginForgotBtn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--shop-leaf);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loginForgotBtn:hover {
+  text-decoration: underline;
+}
+
+.loginResetNotice {
+  margin: 0;
+  padding: 9px 12px;
+  background: #f2f6ec;
+  border-left: 3px solid var(--shop-leaf);
+  border-radius: 6px !important;
+  color: var(--shop-basil);
   font-size: 14px;
   line-height: 1.4;
 }

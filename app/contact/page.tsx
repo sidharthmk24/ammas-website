@@ -32,13 +32,15 @@ export default function ContactPage() {
                 </div>
                 <div className={styles.contactLineRow}>
                   <span className={styles.contactLineLabel}>VISIT</span>
-                  <a href="https://wa.me/919847123456" target="_blank" rel="noopener noreferrer" className={styles.contactLineValue}>
-                    Palakkad &amp; Bengaluru, India 
-                  </a>
+                  <span className={styles.contactLineText}>
+                    Palakkad &amp; Bengaluru, India
+                  </span>
                 </div>
                 <div className={styles.contactLineRow}>
                   <span className={styles.contactLineLabel}>HOURS</span>
-                  <span className={styles.contactLineText}>Kitchen Desk, 9am to 7pm, Mon – Sat</span>
+                  <span className={styles.contactLineText}>
+                    Kitchen Desk, 9am to 7pm, <span style={{ whiteSpace: "nowrap" }}>Mon – Sat</span>
+                  </span>
                 </div>
               </div>
             </div>

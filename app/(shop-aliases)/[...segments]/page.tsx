@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogPage, ProductPage } from "../../shop/components";
 import { categories, categoryBySlug, productById } from "../../shop/data";
@@ -36,6 +36,7 @@ export async function generateMetadata({ params }: Pick<LocalShopRouteProps, "pa
     "order-confirmation": "Order update",
     help: "Delivery and returns",
     terms: "Terms of service",
+    privacy: "Privacy policy",
     collections: "Shop all",
     products: "Shop all",
     categories: "Shop all",
@@ -61,11 +62,12 @@ async function LocalShopAliasContent({ params, searchParams }: LocalShopRoutePro
     if (section === "account" || section === "profile") return <AccountPage defaultSection={section === "profile" ? "profile" : "orders"} />;
     if (section === "cart") return <CartPage />;
     if (section === "checkout") return <CheckoutPage />;
-    if (section === "saved") return <SavedProductsPage />;
+    if (section === "saved") redirect("/favorites");
     if (section === "review") return <ReviewPage orderId={orderId} />;
     if (section === "order-confirmation") return <OrderConfirmationPage orderId={orderId} />;
     if (section === "help") return <EditorialPage page="help" />;
     if (section === "terms") return <EditorialPage page="terms" />;
+    if (section === "privacy") return <EditorialPage page="privacy" />;
     if (section === "collections" && (!slug || slug === "all")) return <CatalogPage slug="all" query={search} />;
     if (section === "products" && !slug) return <CatalogPage slug="all" query={search} />;
   }

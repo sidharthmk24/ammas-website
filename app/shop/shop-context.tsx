@@ -360,11 +360,6 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const addToCart = useCallback(
     (productId: string, packSize: string, quantity = 1) => {
-      if (!state.isAuthenticated) {
-        pendingActionRef.current = { type: "cart", productId, packSize, quantity };
-        setLoginModalOpen(true);
-        return;
-      }
       setState((current) => {
         const existing = current.items.find((item) => item.productId === productId && item.packSize === packSize);
         const items = existing
@@ -377,7 +372,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         return { ...current, items };
       });
     },
-    [state.isAuthenticated]
+    []
   );
 
   const setQuantity = useCallback((productId: string, packSize: string, quantity: number) => {

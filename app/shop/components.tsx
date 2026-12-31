@@ -9,6 +9,7 @@ import { resizeProfilePhoto } from "../lib/profile-photo";
 import { SiteFooter } from "../components/site-footer";
 import {
   formatFirebaseAuthError,
+  sendPasswordReset,
   signInWithEmail,
   signInWithGoogle,
   signUpWithEmail,
@@ -601,6 +602,7 @@ export function EmailAuthForm({ page = false, onSuccess }: { page?: boolean; onS
   const [photoURL, setPhotoURL] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [resetNotice, setResetNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -643,6 +645,26 @@ export function EmailAuthForm({ page = false, onSuccess }: { page?: boolean; onS
       if (onSuccess) {
         window.setTimeout(() => onSuccess(), 0);
       }
+    } catch (err) {
+      setError(formatFirebaseAuthError(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    if (!email.trim()) {
+      setError("Enter your email address above first so we can send a reset link.");
+      setResetNotice("");
+      inputRef.current?.focus();
+      return;
+    }
+    setError("");
+    setResetNotice("");
+    setLoading(true);
+    try {
+      await sendPasswordReset(email);
+      setResetNotice(`Password reset link sent to ${email.trim()}.`);
     } catch (err) {
       setError(formatFirebaseAuthError(err));
     } finally {
@@ -804,7 +826,19 @@ export function EmailAuthForm({ page = false, onSuccess }: { page?: boolean; onS
           </label>
 
           <label className={styles.loginLabel}>
-            <span>Password</span>
+            <span className={styles.loginLabelRow}>
+              <span>Password</span>
+              {mode === "signin" && (
+                <button
+                  type="button"
+                  className={styles.loginForgotBtn}
+                  onClick={handleForgotPassword}
+                  disabled={loading}
+                >
+                  Forgot password?
+                </button>
+              )}
+            </span>
             <div className={styles.loginPasswordWrap}>
               <input
                 type={showPassword ? "text" : "password"}
@@ -829,6 +863,7 @@ export function EmailAuthForm({ page = false, onSuccess }: { page?: boolean; onS
           </label>
 
           {error && <p className={styles.loginError} role="alert">{error}</p>}
+          {resetNotice && <p className={styles.loginResetNotice} role="status">{resetNotice}</p>}
 
           <button
             type="submit"
@@ -862,20 +897,8 @@ export function EmailAuthForm({ page = false, onSuccess }: { page?: boolean; onS
   );
 }
 
-function isMainSiteChrome(pathname: string | null) {
-  if (!pathname) return false;
-  return (
-    pathname === "/shop/all" ||
-    pathname === "/cart" ||
-    pathname === "/shop/cart" ||
-    pathname.startsWith("/products") ||
-    pathname.startsWith("/shop/products")
-  );
-}
-
-function ChromeHeader({ homeHref }: { homeHref?: string }) {
-  const pathname = usePathname();
-  return isMainSiteChrome(pathname) ? <SiteHeader /> : <ShopHeader homeHref={homeHref} />;
+function ChromeHeader() {
+  return <SiteHeader />;
 }
 
 function ChromeFooter() {
@@ -883,10 +906,11 @@ function ChromeFooter() {
 }
 
 export function ShopChrome({ children, homeHref }: { children: ReactNode; homeHref?: string }) {
+  void homeHref;
   return (
     <div className={styles.shopRoot}>
-      <Suspense fallback={<ShopHeader homeHref={homeHref} />}>
-        <ChromeHeader homeHref={homeHref} />
+      <Suspense fallback={<SiteHeader />}>
+        <ChromeHeader />
       </Suspense>
       <main className={styles.shopMain}>{children}</main>
       <ChromeFooter />
@@ -910,11 +934,22 @@ export function Breadcrumbs({ items }: { items: { label: string; href?: string }
   );
 }
 
-export function ProductCard({ product, compact = false }: { product: PantryProduct; compact?: boolean }) {
+export function ProductCard({
+  product,
+  compact = false,
+  preferredPackLabel,
+}: {
+  product: PantryProduct;
+  compact?: boolean;
+  preferredPackLabel?: string;
+}) {
   const { items, addToCart, wishlist, toggleWishlist, getProductRating } = useShop();
   const rating = getProductRating(product.name);
   const router = useRouter();
-  const firstPack = product.packSizes[1] ?? product.packSizes[0];
+  const firstPack =
+    (preferredPackLabel ? product.packSizes.find((pack) => pack.label === preferredPackLabel) : undefined) ??
+    product.packSizes[1] ??
+    product.packSizes[0];
   const isSaved = wishlist.includes(product.id);
   const isInCart = items.some((item) => item.productId === product.id && item.packSize === firstPack.label);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -1263,7 +1298,7 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
           <p>{query ? "Thoughtful pantry favourites, chosen for the way you cook." : collection.description}</p>
         </div>
         <div className={styles.catalogToolbar}>
-          <span>{visibleProducts.length} pantry favourites</span>
+          <span>{visibleProducts.length} {visibleProducts.length === 1 ? "pantry favourite" : "pantry favourites"}</span>
           <div className={styles.catalogControls}>
             <button className={styles.filterToggle} type="button" onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? "Hide filters" : "Filters"}</button>
             <div className={styles.sortControl}>
@@ -1373,7 +1408,15 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
           </aside>
           <div className={styles.catalogResults}>
             {visibleProducts.length > 0 ? (
-              <div className={styles.productGrid}>{visibleProducts.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+              <div className={styles.productGrid}>
+                {visibleProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    preferredPackLabel={packFilters.length === 1 ? packFilters[0] : undefined}
+                  />
+                ))}
+              </div>
             ) : (
               <div className={styles.emptySearch}><span aria-hidden="true">✳</span><h2>Nothing on this shelf just yet.</h2><p>Try a different word or browse all the good things.</p><Link className={styles.buttonPrimary} href="/shop/all">Browse the pantry</Link></div>
             )}

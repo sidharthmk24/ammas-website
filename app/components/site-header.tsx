@@ -99,7 +99,7 @@ export function SiteHeader() {
     if (!q) return [];
     return catalogProducts
       .filter((p) =>
-        `${p.name} ${p.shortName || ""} ${p.category || ""} ${p.description || ""}`.toLowerCase().includes(q)
+        `${p.name} ${p.shortName || ""} ${p.category || ""} ${p.description || ""} ${p.ingredients || ""}`.toLowerCase().includes(q)
       )
       .slice(0, 5);
   }, [catalogProducts, searchTerm]);

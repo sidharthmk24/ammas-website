@@ -961,11 +961,32 @@ export function SavedProductsPage() {
   );
 }
 
-export function EditorialPage({ page }: { page: "about" | "help" | "terms" }) {
+export function EditorialPage({ page }: { page: "about" | "help" | "terms" | "privacy" }) {
   const copy = {
-    about: { eyebrow: "Born from home, made for every home", title: "A little love, passed from one kitchen to another.", body: "Amma’s Recipes began with a homemade multipurpose masala and the care of a family kitchen. Today, we bring that same spirit to the flavours people reach for every day.", second: "Good food does not need to be complicated. It needs thoughtful ingredients, recipes with a story, and a little room at the table." },
-    help: { eyebrow: "Here whenever you need us", title: "A helping hand for your order.", body: "We want your experience to feel as considered as the food we make. Your order page keeps delivery updates, and the account page is the place to ask about a return.", second: "For this local preview, checkout and order updates are shown in your browser. No messages are sent to a real delivery or support service." },
-    terms: { eyebrow: "A few helpful details", title: "Terms of service.", body: "This local shop preview demonstrates a shopping journey for Amma’s Recipes. Product and price information shown here is sample catalogue content based on the current site.", second: "No payment is collected and orders created in this preview are stored only in this browser. For product details, follow the information printed on each pack." },
+    about: {
+      eyebrow: "Born from home, made for every home",
+      title: "A little love, passed from one kitchen to another.",
+      body: "Amma’s Recipes began with a homemade multipurpose masala and the care of a family kitchen. Today, we bring that same spirit to the flavours people reach for every day.",
+      second: "Good food does not need to be complicated. It needs thoughtful ingredients, recipes with a story, and a little room at the table.",
+    },
+    help: {
+      eyebrow: "Delivery & returns",
+      title: "Shipping, delivery & returns.",
+      body: "Orders are packed fresh in small batches and dispatched within 1–2 business days across India. Free delivery applies automatically on orders over ₹499.",
+      second: "If a pouch arrives damaged or you need help with an order, reach our kitchen desk on WhatsApp at +91 98471 23456 or email hello@ammasrecipes.com within 7 days of delivery for a replacement or refund.",
+    },
+    terms: {
+      eyebrow: "Store policies",
+      title: "Terms of service.",
+      body: "By ordering from Amma’s Recipes (Vagmi Creations, Mangalore, Karnataka), you agree to provide accurate delivery and contact details so our courier partners can deliver your pantry items on time.",
+      second: "All spice and chutney powders are FSSAI-licensed (21220204000647) and prepared without artificial colours, flavours, or preservatives. Please refer to the ingredient and allergen information printed on each pack.",
+    },
+    privacy: {
+      eyebrow: "Your privacy",
+      title: "Privacy policy.",
+      body: "We collect only the information needed to prepare and deliver your orders—such as your name, delivery address, phone number, and email—along with your saved favourites in this browser.",
+      second: "We never sell or rent your personal details to third parties. To update or remove your account information, visit My Account or email hello@ammasrecipes.com.",
+    },
   }[page];
   return (
     <div className={styles.editorialPage}>

@@ -30,9 +30,9 @@ export function SiteFooter() {
           <div className="social-links" aria-label="Social media">
             <Link href="/contact" aria-label="Contact Amma’s Recipes"><Icon name="phone" /></Link>
             <a href="mailto:hello@ammasrecipes.com" aria-label="Email Amma’s Recipes"><Icon name="mail" /></a>
-            <a href="https://wa.me/" aria-label="WhatsApp" target="_blank" rel="noreferrer"><Icon name="whatsapp" /></a>
-            <a href="https://www.instagram.com/" aria-label="Instagram" target="_blank" rel="noreferrer"><Icon name="instagram" /></a>
-            <a href="https://www.facebook.com/" aria-label="Facebook" target="_blank" rel="noreferrer"><Icon name="facebook" /></a>
+            <a href="https://wa.me/919847123456" aria-label="WhatsApp Amma’s Recipes" target="_blank" rel="noreferrer"><Icon name="whatsapp" /></a>
+            <a href="https://www.instagram.com/ammasrecipes/" aria-label="Instagram" target="_blank" rel="noreferrer"><Icon name="instagram" /></a>
+            <a href="https://www.facebook.com/ammasrecipes/" aria-label="Facebook" target="_blank" rel="noreferrer"><Icon name="facebook" /></a>
           </div>
         </div>
 
@@ -47,7 +47,7 @@ export function SiteFooter() {
         <FooterFolkArt />
       </div>
       <div className="footer-legal">
-        <Link href="/terms">Privacy Policy</Link>
+        <Link href="/privacy">Privacy Policy</Link>
         <Link href="/terms">Terms of Service</Link>
         <span>© 2026 Amma’s Recipes. Born From Home. Made For Every Home.</span>
         <Link href="/help">Delivery & Returns</Link>

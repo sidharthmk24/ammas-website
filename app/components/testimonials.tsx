@@ -6,7 +6,7 @@ import { type CSSProperties, useState, useRef, useCallback, useEffect } from "re
 const testimonials = [
   {
     image: "/recipes/mangalorean-egg-roast.jpg",
-    quote: "Loved the Ghee roast masala. So flavourful and delicious, with that lovely homemade taste. Thank you, Priyachi!",
+    quote: "Loved the Ghee roast masala. So flavourful and delicious, with that lovely homemade taste. Thank you, Amma’s Recipes!",
     by: "Priyachi",
     alt: "A bowl of rich Mangalorean ghee roast",
   },

@@ -6,6 +6,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -86,6 +87,11 @@ export async function signInWithGoogle(): Promise<User> {
 export async function signOutFirebase(): Promise<void> {
   const auth = getFirebaseAuth();
   await signOut(auth);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  const auth = getFirebaseAuth();
+  await sendPasswordResetEmail(auth, email.trim());
 }
 
 export function subscribeToAuth(callback: (user: User | null) => void): () => void {
