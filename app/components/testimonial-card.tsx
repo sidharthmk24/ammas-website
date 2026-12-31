@@ -19,7 +19,7 @@ export function TestimonialCard({ item, selected, position }: {
           {item.quote}
           {!caption && <span className="testimonial-quote-close" aria-hidden="true">”</span>}
         </p>
-        <small>- {item.by || "From our community"}</small>
+        <small>- {item.by || "From a home kitchen"}</small>
       </div>
     </article>
   );

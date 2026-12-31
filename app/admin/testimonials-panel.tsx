@@ -189,7 +189,7 @@ export function TestimonialsPanel() {
                 <label>Position<input required type="number" min={1} max={items.length + (existing ? 0 : 1)} value={position || ""} onChange={(e) => setPosition(Number(e.target.value))} /></label>
               </div>
               <label>Review or caption<textarea rows={3} required maxLength={220} value={draft.quote} onChange={(e) => setDraft({ ...draft, quote: e.target.value })} /></label>
-              <label>Author or credit (optional)<input maxLength={60} value={draft.by} placeholder="From our community" onChange={(e) => setDraft({ ...draft, by: e.target.value })} /></label>
+              <label>Author or credit (optional)<input maxLength={60} value={draft.by} placeholder="From a home kitchen" onChange={(e) => setDraft({ ...draft, by: e.target.value })} /></label>
               <label><input type="checkbox" checked={draft.published} onChange={(e) => setDraft({ ...draft, published: e.target.checked })} /> Show on homepage</label>
             </div>
             <div className={s.preview}>
