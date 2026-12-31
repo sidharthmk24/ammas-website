@@ -43,6 +43,7 @@ export type ShopperProfile = {
   city: string;
   state: string;
   pincode: string;
+  photoURL?: string;
 };
 
 export type ShopReview = { rating: number; note: string; photoName: string; orderId: string; createdAt: string };
@@ -91,7 +92,7 @@ type ShopContextValue = {
   loginModalOpen: boolean;
   openLoginModal: () => void;
   closeLoginModal: () => void;
-  login: (credentials: { identifier: string; name?: string }) => void;
+  login: (credentials: { identifier: string; name?: string; photoURL?: string }) => void;
   logout: () => void;
   addToCart: (productId: string, packSize: string, quantity?: number) => void;
   setQuantity: (productId: string, packSize: string, quantity: number) => void;
@@ -107,6 +108,8 @@ type ShopContextValue = {
   createReturnRequest: (note: string, photoName: string, orderId?: string) => void;
   saveSubscription: (preference: SubscriptionPreference | null) => void;
   setRecipeEmailOptIn: (enabled: boolean) => void;
+  getProductRating: (productName: string) => { average: number; count: number };
+  refreshFromStorage: () => void;
 };
 
 const STORAGE_KEY = "ammas-recipes-shop-v1";
@@ -176,6 +179,7 @@ function readState(): StoredShopState {
 export function ShopProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StoredShopState>(() => ({ ...DEFAULT_STATE, couponDiscount: 0 }));
   const [products, setProducts] = useState<PantryProduct[]>(initialProducts);
+  const [productRatings, setProductRatings] = useState<Record<string, { average: number; count: number }>>({});
   const [hydrated, setHydrated] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const pendingActionRef = useRef<
@@ -253,6 +257,29 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => {});
+
+    fetch("/api/reviews")
+      .then((r) => (r.ok ? r.json() : { reviews: [] }))
+      .then((data: { reviews?: Array<{ product_name?: string; rating?: number }> }) => {
+        if (!Array.isArray(data.reviews)) return;
+        const grouped: Record<string, { sum: number; count: number }> = {};
+        for (const rev of data.reviews) {
+          const key = (rev.product_name ?? "").trim().toLowerCase();
+          if (!key) continue;
+          if (!grouped[key]) grouped[key] = { sum: 0, count: 0 };
+          grouped[key].sum += Number(rev.rating) || 5;
+          grouped[key].count += 1;
+        }
+        const computed: Record<string, { average: number; count: number }> = {};
+        for (const [key, entry] of Object.entries(grouped)) {
+          computed[key] = {
+            average: Number((entry.sum / entry.count).toFixed(1)),
+            count: entry.count,
+          };
+        }
+        setProductRatings(computed);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -266,6 +293,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           email: user.email || current.profile.email,
           name: user.displayName || current.profile.name || (user.email ? user.email.split("@")[0] : "Pantry Friend"),
           phone: user.phoneNumber || current.profile.phone,
+          photoURL: user.photoURL || current.profile.photoURL || "",
         },
       }));
     });
@@ -291,6 +319,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("ammas-cart-count", String(itemCount));
     window.dispatchEvent(new CustomEvent("ammas-cart-sync", { detail: { count: itemCount } }));
     window.dispatchEvent(new CustomEvent("ammas-wishlist-sync", { detail: { count: state.wishlist.length } }));
+    window.dispatchEvent(
+      new CustomEvent("ammas-profile-sync", {
+        detail: {
+          isAuthenticated: state.isAuthenticated,
+          name: state.profile.name,
+          email: state.profile.email,
+          phone: state.profile.phone,
+          photoURL: state.profile.photoURL || "",
+        },
+      })
+    );
   }, [hydrated, state, itemCount]);
 
   const applyPendingAction = useCallback((current: StoredShopState): StoredShopState => {
@@ -455,7 +494,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const openLoginModal = useCallback(() => setLoginModalOpen(true), []);
   const closeLoginModal = useCallback(() => setLoginModalOpen(false), []);
 
-  const login = useCallback(({ identifier, name }: { identifier: string; name?: string }) => {
+  const login = useCallback(({ identifier, name, photoURL }: { identifier: string; name?: string; photoURL?: string }) => {
     setState((current) => {
       const cleanId = identifier.trim();
       const isEmail = cleanId.includes("@");
@@ -469,6 +508,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           email: isEmail ? cleanId : current.profile.email,
           phone: !isEmail ? cleanId : current.profile.phone,
           name: derivedName,
+          photoURL: photoURL !== undefined ? photoURL : current.profile.photoURL,
         },
       };
       return applyPendingAction(nextState);
@@ -499,22 +539,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setState((current) => ({ ...current, servicePin: pin }));
   }, []);
 
-  const toggleWishlist = useCallback(
-    (productId: string) => {
-      if (!state.isAuthenticated) {
-        pendingActionRef.current = { type: "wishlist", productId };
-        setLoginModalOpen(true);
-        return;
-      }
-      setState((current) => ({
-        ...current,
-        wishlist: current.wishlist.includes(productId)
-          ? current.wishlist.filter((id) => id !== productId)
-          : [...current.wishlist, productId],
-      }));
-    },
-    [state.isAuthenticated]
-  );
+  const toggleWishlist = useCallback((productId: string) => {
+    setState((current) => ({
+      ...current,
+      wishlist: current.wishlist.includes(productId)
+        ? current.wishlist.filter((id) => id !== productId)
+        : [...current.wishlist, productId],
+    }));
+  }, []);
 
   const advanceTracking = useCallback((orderId: string) => {
     const advance = (existing: ShopOrder) => existing.id === orderId ? { ...existing, trackingStep: Math.min(4, existing.trackingStep + 1) } : existing;
@@ -535,6 +567,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const setRecipeEmailOptIn = useCallback((enabled: boolean) => {
     setState((current) => ({ ...current, recipeEmailOptIn: enabled }));
   }, []);
+
+  const refreshFromStorage = useCallback(() => {
+    const loaded = readState();
+    setState({ ...loaded, couponDiscount: loaded.couponDiscount ?? 0 });
+  }, []);
+
+  const getProductRating = useCallback(
+    (productName: string) => productRatings[productName.trim().toLowerCase()] ?? { average: 0, count: 0 },
+    [productRatings]
+  );
 
   const value = useMemo(
     () => ({
@@ -578,8 +620,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       createReturnRequest,
       saveSubscription,
       setRecipeEmailOptIn,
+      getProductRating,
+      refreshFromStorage,
     }),
-    [state, products, getProduct, itemCount, subtotal, discount, shipping, total, hydrated, loginModalOpen, openLoginModal, closeLoginModal, login, logout, addToCart, setQuantity, removeFromCart, applyCoupon, clearCoupon, placeOrder, saveReview, saveProfile, saveServicePin, toggleWishlist, advanceTracking, createReturnRequest, saveSubscription, setRecipeEmailOptIn],
+    [state, products, getProduct, itemCount, subtotal, discount, shipping, total, hydrated, loginModalOpen, openLoginModal, closeLoginModal, login, logout, addToCart, setQuantity, removeFromCart, applyCoupon, clearCoupon, placeOrder, saveReview, saveProfile, saveServicePin, toggleWishlist, advanceTracking, createReturnRequest, saveSubscription, setRecipeEmailOptIn, getProductRating, refreshFromStorage],
   );
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

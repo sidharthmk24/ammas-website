@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { categories, formatPrice, productById, products } from "./data";
+import { useEffect, useState, type FormEvent } from "react";
+import { formatPrice, productById, products } from "./data";
 import { useShop } from "./shop-context";
 import styles from "./shop.module.css";
-import { Breadcrumbs, ProductCard, TrustStrip } from "./components";
+import { Breadcrumbs, ProductCard } from "./components";
 
 export function CartPage() {
   const { items, itemCount, subtotal, discount, shipping, total, coupon, setQuantity, removeFromCart, applyCoupon, clearCoupon, addToCart, hydrated, getProduct } = useShop();
@@ -36,7 +36,7 @@ export function CartPage() {
       <div className={styles.contentWidth}>
         <Breadcrumbs items={[{ label: "Your bag" }]} />
         <div className={styles.flowHeading}>
-          <div><span className={styles.eyebrow}>A little good is on its way</span><h1>Your shopping bag</h1></div>
+          <div><h1>Your shopping bag</h1></div>
           <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span>
         </div>
         {!hydrated ? <div className={styles.loadingBox}>Opening your bag…</div> : items.length === 0 ? (
@@ -80,8 +80,6 @@ export function CartPage() {
                   </article>
                 );
               })}
-              <Link className={styles.continueLink} href="/shop/all">← Keep browsing</Link>
-              <div className={styles.bagPromise}><TrustStrip /></div>
             </section>
             <aside className={styles.summaryCard}>
               <span className={styles.eyebrow}>Your little bundle</span>
@@ -91,7 +89,7 @@ export function CartPage() {
                 <div><input id="coupon" value={couponInput} onChange={(event) => setCouponInput(event.target.value)} placeholder="Enter offer code" /><button type="submit">{coupon ? "Applied" : "Apply"}</button></div>
                 {couponMessage && <span className={couponError ? styles.formError : styles.formSuccess} role="status">{couponMessage}</span>}
                 {coupon && <button className={styles.removeCoupon} type="button" onClick={() => { clearCoupon(); setCouponInput(""); setCouponMessage("Offer code removed."); setCouponError(false); }}>Remove {coupon}</button>}
-                {!coupon && <small>Try AMMA10 for a little 10% thank-you.</small>}
+                {!coupon && <small>Try AMMA10 for a little 10% thank you.</small>}
               </form>
               <div className={styles.summaryRows}>
                 <div><span>Subtotal</span><span>{formatPrice(subtotal)}</span></div>
@@ -100,13 +98,24 @@ export function CartPage() {
               </div>
               <div className={styles.summaryTotal}><span>Total</span><strong>{formatPrice(total)}</strong></div>
               <p className={styles.summaryTax}>All prices include applicable taxes.</p>
-              <Link className={styles.buttonPrimary + " " + styles.fullButton} href="/checkout">Continue to checkout <span aria-hidden="true">→</span></Link>
+              <Link className={`${styles.buttonPrimary} ${styles.fullButton} ${styles.checkoutCtaDesktop}`} href="/checkout">Continue to checkout <span aria-hidden="true">→</span></Link>
               <div className={styles.paymentNote}><span aria-hidden="true">♧</span> Secure checkout, with delivery updates along the way.</div>
             </aside>
           </div>
         )}
-  
       </div>
+
+      {hydrated && items.length > 0 && (
+        <div className={styles.mobileCheckoutBar}>
+          <div className={styles.mobileCheckoutTotal}>
+            <span>Total</span>
+            <strong>{formatPrice(total)}</strong>
+          </div>
+          <Link className={styles.buttonPrimary} href="/checkout">
+            Continue to checkout <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
@@ -149,7 +158,7 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 export function CheckoutPage() {
-  const { items, subtotal, discount, shipping, total, placeOrder, hydrated, profile, saveProfile, servicePin, saveServicePin } = useShop();
+  const { items, subtotal, discount, shipping, total, placeOrder, hydrated, profile, saveProfile, servicePin, saveServicePin, isAuthenticated } = useShop();
   const router = useRouter();
   const [loginMode, setLoginMode] = useState<"guest" | "otp" | "google">("guest");
   const [name, setName] = useState("");
@@ -171,7 +180,18 @@ export function CheckoutPage() {
   const [pinTouched, setPinTouched] = useState(false);
   const [pinChecked, setPinChecked] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
+  const [pinLookupLoading, setPinLookupLoading] = useState(false);
+  const [pinPlaces, setPinPlaces] = useState<string[]>([]);
+  const [locatingPin, setLocatingPin] = useState(false);
   const [notifications, setNotifications] = useState({ sms: true, email: true, whatsapp: false });
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [stepError, setStepError] = useState("");
+
+  useEffect(() => {
+    if (hydrated && isAuthenticated && step === 1) {
+      setStep(2);
+    }
+  }, [hydrated, isAuthenticated, step]);
 
   const effectivePhone = phoneTouched ? phone : (phone || profile.phone);
   const effectiveName = nameTouched ? name : (name || profile.name);
@@ -230,26 +250,168 @@ export function CheckoutPage() {
     }
   }
 
-  function checkPin() {
-    if (!/^[1-9][0-9]{5}$/.test(effectivePin)) {
+  async function lookupPinDetails(targetPin: string) {
+    if (!/^[1-9][0-9]{5}$/.test(targetPin)) {
       setPinChecked(false);
+      setPinPlaces([]);
       setPinMessage("Please enter a valid 6-digit PIN code.");
       return;
     }
-    saveServicePin(effectivePin);
-    setPinChecked(true);
-    setPinMessage("PIN confirmed. Fast express courier coverage available.");
+    saveServicePin(targetPin);
+    setPinLookupLoading(true);
+    setPinMessage("Looking up places for this PIN…");
+    try {
+      const res = await fetch(`https://api.postalpincode.in/pincode/${targetPin}`);
+      const data = (await res.json()) as Array<{
+        Status?: string;
+        PostOffice?: Array<{ Name?: string; Block?: string; District?: string; State?: string; Division?: string }>;
+      }>;
+      const entry = Array.isArray(data) ? data[0] : undefined;
+      const offices = entry?.Status === "Success" && Array.isArray(entry.PostOffice) ? entry.PostOffice : [];
+      if (offices.length > 0) {
+        const primary = offices[0];
+        const resolvedCity =
+          (primary.Block && primary.Block !== "NA" ? primary.Block : "") ||
+          primary.District ||
+          primary.Division ||
+          "";
+        const resolvedState = primary.State || "";
+        const placeNames = Array.from(
+          new Set(offices.map((o) => o.Name?.trim()).filter((n): n is string => Boolean(n)))
+        ).slice(0, 8);
+        setPinPlaces(placeNames);
+        saveProfile({
+          ...profile,
+          pincode: targetPin,
+          city: resolvedCity || profile.city,
+          state: resolvedState || profile.state,
+          landmark: profile.landmark || placeNames[0] || "",
+        });
+        setPinChecked(true);
+        setPinMessage(`Delivering to ${[resolvedCity, resolvedState].filter(Boolean).join(", ")} (${targetPin})`);
+      } else {
+        setPinPlaces([]);
+        setPinChecked(true);
+        saveProfile({ ...profile, pincode: targetPin });
+        setPinMessage("PIN confirmed. Please verify your city and state below.");
+      }
+    } catch {
+      setPinPlaces([]);
+      setPinChecked(true);
+      saveProfile({ ...profile, pincode: targetPin });
+      setPinMessage("PIN confirmed. Fast express courier coverage available.");
+    } finally {
+      setPinLookupLoading(false);
+    }
   }
 
-  function finalizeOrder(form: FormData, resolvedPaymentMethod: string) {
+  function checkPin() {
+    void lookupPinDetails(effectivePin);
+  }
+
+  function detectCheckoutLocation() {
+    if (locatingPin) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setPinMessage("Geolocation is not supported in this browser.");
+      return;
+    }
+    setLocatingPin(true);
+    setPinMessage("Detecting your current location…");
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&addressdetails=1`
+          );
+          if (!res.ok) throw new Error("Reverse geocode failed");
+          const data = (await res.json()) as { address?: { postcode?: string } };
+          const detected = data.address?.postcode?.replace(/\D/g, "").slice(0, 6) ?? "";
+          if (/^[1-9][0-9]{5}$/.test(detected)) {
+            setPin(detected);
+            setPinTouched(true);
+            setLocatingPin(false);
+            await lookupPinDetails(detected);
+            return;
+          }
+          setPinMessage("Could not find a 6-digit PIN for your location. Please enter it manually.");
+        } catch {
+          setPinMessage("Unable to fetch location details. Please enter your 6-digit PIN.");
+        } finally {
+          setLocatingPin(false);
+        }
+      },
+      () => {
+        setLocatingPin(false);
+        setPinMessage("Location access unavailable. Please enter your 6-digit PIN.");
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  }
+
+  function goToStep2() {
+    setStepError("");
+    if (!effectiveName.trim()) {
+      setStepError("Please enter your full name.");
+      return;
+    }
+    if (!/^[+0-9 ()-]{8,18}$/.test(effectivePhone.trim())) {
+      setStepError("Please enter a valid mobile number.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail.trim())) {
+      setStepError("Please enter a valid email address.");
+      return;
+    }
+    if (loginMode === "otp" && !otpVerified) {
+      setStepError("Please verify your phone number with the OTP code to continue.");
+      return;
+    }
+    saveProfile({
+      ...profile,
+      name: effectiveName.trim(),
+      phone: effectivePhone.trim(),
+      email: effectiveEmail.trim(),
+    });
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goToStep3() {
+    setStepError("");
+    if (!profile.address.trim()) {
+      setStepError("Please enter your street address.");
+      return;
+    }
+    if (!profile.city.trim()) {
+      setStepError("Please enter your city.");
+      return;
+    }
+    if (!profile.state.trim()) {
+      setStepError("Please enter your state.");
+      return;
+    }
+    if (!/^[1-9][0-9]{5}$/.test(effectivePin)) {
+      setStepError("Please enter a valid 6-digit PIN code.");
+      return;
+    }
+    saveServicePin(effectivePin);
+    saveProfile({ ...profile, pincode: effectivePin });
+    setPinChecked(true);
+    setPinMessage("PIN confirmed. Fast express courier coverage available.");
+    setStep(3);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function finalizeOrder(resolvedPaymentMethod: string) {
     const order = placeOrder({
-      customerName: effectiveName || String(form.get("name") ?? ""),
-      phone: effectivePhone || String(form.get("phone") ?? ""),
-      email: effectiveEmail || String(form.get("email") ?? ""),
-      address: String(form.get("address") ?? ""),
-      landmark: String(form.get("landmark") ?? ""),
-      city: String(form.get("city") ?? ""),
-      state: String(form.get("state") ?? ""),
+      customerName: effectiveName.trim(),
+      phone: effectivePhone.trim(),
+      email: effectiveEmail.trim(),
+      address: profile.address.trim(),
+      landmark: profile.landmark.trim(),
+      city: profile.city.trim(),
+      state: profile.state.trim(),
       pincode: effectivePin,
       deliverySlot,
       paymentMethod: resolvedPaymentMethod,
@@ -293,19 +455,24 @@ export function CheckoutPage() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPaymentError("");
+    if (step !== 3) {
+      if (step === 1) goToStep2();
+      else goToStep3();
+      return;
+    }
     if (loginMode === "otp" && !otpVerified) {
       setOtpFeedback("Please verify your phone number using the OTP code before placing the order.");
+      setStep(1);
       return;
     }
-    if (!pinChecked) {
+    if (!/^[1-9][0-9]{5}$/.test(effectivePin)) {
       setPinMessage("Check the delivery PIN before placing your order.");
+      setStep(2);
       return;
     }
-
-    const form = new FormData(event.currentTarget);
 
     if (paymentMethod === "Cash on delivery") {
-      finalizeOrder(form, "Cash on delivery");
+      finalizeOrder("Cash on delivery");
       return;
     }
 
@@ -325,8 +492,8 @@ export function CheckoutPage() {
           amount: total,
           currency: "INR",
           notes: {
-            customer_name: effectiveName || String(form.get("name") ?? ""),
-            phone: effectivePhone || String(form.get("phone") ?? ""),
+            customer_name: effectiveName.trim(),
+            phone: effectivePhone.trim(),
           },
         }),
       });
@@ -352,9 +519,9 @@ export function CheckoutPage() {
         description: "Pantry Order",
         order_id: orderData.orderId,
         prefill: {
-          name: effectiveName || String(form.get("name") ?? ""),
-          email: effectiveEmail || String(form.get("email") ?? ""),
-          contact: effectivePhone || String(form.get("phone") ?? ""),
+          name: effectiveName.trim(),
+          email: effectiveEmail.trim(),
+          contact: effectivePhone.trim(),
         },
         theme: { color: "#3a491d" },
         modal: {
@@ -377,7 +544,7 @@ export function CheckoutPage() {
               return;
             }
             setPaymentLoading(false);
-            finalizeOrder(form, `Razorpay (${response.razorpay_payment_id})`);
+            finalizeOrder(`Razorpay (${response.razorpay_payment_id})`);
           } catch {
             setPaymentError("Could not verify payment. Please contact support if charged.");
             setPaymentLoading(false);
@@ -402,88 +569,280 @@ export function CheckoutPage() {
     return <div className={styles.flowPage}><div className={styles.contentWidth}><Breadcrumbs items={[{ label: "Checkout" }]} /><div className={styles.emptyBag}><h2>Your bag is ready when you are.</h2><p>Add a pantry favourite before continuing to checkout.</p><Link className={styles.buttonPrimary} href="/shop/all">Browse the pantry</Link></div></div></div>;
   }
 
+  const checkoutStepsList = isAuthenticated
+    ? [
+        { num: 2 as const, displayNum: 1, title: "Delivery", subtitle: "Address & PIN" },
+        { num: 3 as const, displayNum: 2, title: "Payment", subtitle: "Pay & confirm" },
+      ]
+    : [
+        { num: 1 as const, displayNum: 1, title: "Your details", subtitle: "Contact & sign-in" },
+        { num: 2 as const, displayNum: 2, title: "Delivery", subtitle: "Address & PIN" },
+        { num: 3 as const, displayNum: 3, title: "Payment", subtitle: "Pay & confirm" },
+      ];
+  const currentDisplayStep = isAuthenticated ? Math.max(1, step - 1) : step;
+  const totalDisplaySteps = checkoutStepsList.length;
+  const progressPercent = isAuthenticated
+    ? currentDisplayStep === 1 ? 0 : 100
+    : step === 1 ? 0 : step === 2 ? 50 : 100;
+
   return (
     <div className={styles.flowPage}>
       <div className={styles.contentWidth}>
         <Breadcrumbs items={[{ label: "Your bag", href: "/cart" }, { label: "Checkout" }]} />
-        <div className={styles.flowHeading}><div><h1>Let’s get it to your home.</h1></div><span className={styles.checkoutSteps}>Bag <b>›</b> Delivery <b>›</b> Payment</span></div>
+        <div className={styles.flowHeading}>
+          <div>
+            <h1>Let’s get it to your home.</h1>
+          </div>
+          <span className={styles.checkoutStepCounter}>Step {currentDisplayStep} of {totalDisplaySteps}</span>
+        </div>
+
+        <div className={styles.checkoutProgressWrap} aria-label="Checkout progress">
+          <div className={styles.checkoutProgressTrack} aria-hidden="true">
+            <div className={styles.checkoutProgressFill} style={{ width: `${progressPercent}%` }} />
+          </div>
+          <ol className={`${styles.checkoutProgressSteps} ${isAuthenticated ? styles.checkoutProgressTwo : ""}`}>
+            {checkoutStepsList.map((item) => {
+              const isDone = step > item.num;
+              const isCurrent = step === item.num;
+              return (
+                <li
+                  key={item.num}
+                  className={`${styles.checkoutProgressStep} ${isCurrent ? styles.checkoutProgressCurrent : ""} ${isDone ? styles.checkoutProgressDone : ""}`}
+                >
+                  <button
+                    type="button"
+                    disabled={item.num > step}
+                    onClick={() => {
+                      if (item.num < step) {
+                        setStepError("");
+                        setStep(item.num);
+                      }
+                    }}
+                    aria-current={isCurrent ? "step" : undefined}
+                  >
+                    <span className={styles.checkoutProgressBadge}>
+                      {isDone ? "✓" : `0${item.displayNum}`}
+                    </span>
+                    <span className={styles.checkoutProgressMeta}>
+                      <strong>{item.title}</strong>
+                      <small>{item.subtitle}</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
         <form className={styles.checkoutLayout} onSubmit={submitOrder}>
           <div className={styles.checkoutForms}>
-            <section className={styles.checkoutCard}>
-              <div className={styles.checkoutSectionTitle}><span>01</span><div><h2>Your details</h2><p>Choose a quick sign-in or continue as a guest.</p></div></div>
-              <div className={styles.checkoutAuthModes} role="group" aria-label="Choose checkout sign-in">
-                <button type="button" className={loginMode === "guest" ? styles.optionSelected : ""} onClick={() => setLoginMode("guest")}>Continue as guest</button>
-                <button type="button" className={loginMode === "otp" ? styles.optionSelected : ""} onClick={() => setLoginMode("otp")}>Phone OTP</button>
-                <button type="button" className={loginMode === "google" ? styles.optionSelected : ""} onClick={() => setLoginMode("google")}>Google sign-in</button>
-              </div>
-              {loginMode === "otp" && (
-                <div className={styles.otpPanel}>
-                  <div className={styles.otpRow}><label>Mobile number<input type="tel" inputMode="tel" autoComplete="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setOtpVerified(false); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label><button className={styles.buttonOutline} type="button" onClick={handleSendCheckoutOtp} disabled={otpLoading || !/^[+0-9 ()-]{8,18}$/.test(effectivePhone)}>{otpLoading ? "Sending..." : "Send code"}</button></div>
-                  {otpSent && <div className={styles.otpRow}><label>One-time code<input inputMode="numeric" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} placeholder="6-digit code" /></label><button className={styles.buttonOutline} type="button" onClick={handleVerifyCheckoutOtp} disabled={otpLoading || !otp}>{otpLoading ? "Verifying..." : otpVerified ? "Verified ✓" : "Verify code"}</button></div>}
-                  <p className={otpVerified ? styles.formSuccess : styles.formHint} role="status">{otpFeedback || (otpVerified ? "Phone verified successfully." : "Enter phone number and click Send code.")}</p>
+            {step === 1 && !isAuthenticated && (
+              <section className={`${styles.checkoutCard} ${styles.checkoutStepPanel}`}>
+                <div className={styles.checkoutSectionTitle}>
+                  <span>01</span>
+                  <div>
+                    <h2>Your details</h2>
+                    <p>Choose a quick sign-in or continue as a guest.</p>
+                  </div>
                 </div>
-              )}
-              {loginMode === "google" && <p className={styles.formHint} role="status">Google sign-in is shown as a preview here. Continue with the profile details below; OAuth is not connected.</p>}
-              <div className={styles.formGrid}>
-                <label>Full name<input name="name" autoComplete="name" value={effectiveName} onChange={(event) => { setName(event.target.value); setNameTouched(true); }} placeholder="Your name" required /></label>
-                <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setOtpVerified(false); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label>
-                <label className={styles.formWide}>Email address<input name="email" type="email" autoComplete="email" value={effectiveEmail} onChange={(event) => { setEmail(event.target.value); setEmailTouched(true); }} placeholder="you@example.com" required /></label>
-              </div>
-              <p className={styles.guestNote}>{loginMode === "guest" ? "Checking out as a guest is easy. Your order history stays in this browser preview." : "Your details are saved to this browser preview for order updates."}</p>
-            </section>
-            <section className={styles.checkoutCard}>
-              <div className={styles.checkoutSectionTitle}><span>02</span><div><h2>Where should we bring it?</h2><p>We’ll confirm serviceability and timing for your PIN code.</p></div></div>
-              <div className={styles.formGrid}>
-                <label className={styles.formWide}>Street address<input name="address" autoComplete="street-address" value={profile.address} onChange={(event) => saveProfile({ ...profile, address: event.target.value })} placeholder="House number and street" required /></label>
-                <label className={styles.formWide}>Apartment or landmark <small>Optional</small><input name="landmark" value={profile.landmark} onChange={(event) => saveProfile({ ...profile, landmark: event.target.value })} placeholder="Apartment, suite or nearby landmark" /></label>
-                <label>City<input name="city" autoComplete="address-level2" value={profile.city} onChange={(event) => saveProfile({ ...profile, city: event.target.value })} placeholder="City" required /></label>
-                <label>State<input name="state" autoComplete="address-level1" value={profile.state} onChange={(event) => saveProfile({ ...profile, state: event.target.value })} placeholder="State" required /></label>
-                <label>PIN code<input name="pincode" autoComplete="postal-code" inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" value={effectivePin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "")); setPinTouched(true); setPinChecked(false); }} placeholder="6-digit PIN code" required /></label>
-                <div className={styles.pinCheckRow}><button type="button" className={styles.buttonOutline} onClick={checkPin}>Check PIN</button><span role="status" className={pinChecked ? styles.formSuccess : styles.formHint}>{pinMessage || "Check delivery availability for this address."}</span></div>
-              </div>
-            </section>
-            <section className={styles.checkoutCard}>
-              <div className={styles.checkoutSectionTitle}><span>03</span><div><h2>When works for you?</h2><p>Choose a delivery window that suits your day.</p></div></div>
-              <div className={styles.slotOptions}>
-                {["Tomorrow · 9 am–1 pm", "Tomorrow · 1 pm–5 pm", "Any time, please"].map((slot) => <label className={deliverySlot === slot ? styles.optionSelected : ""} key={slot}><input type="radio" name="slot" checked={deliverySlot === slot} onChange={() => setDeliverySlot(slot)} />{slot}</label>)}
-              </div>
-            </section>
-            <section className={styles.checkoutCard}>
-              <div className={styles.checkoutSectionTitle}><span>04</span><div><h2>Choose how to pay</h2><p>Pay securely online with Razorpay or choose Cash on delivery.</p></div></div>
-              <div className={styles.paymentOptions}>
-                {[
-                  { id: "Razorpay", label: "Razorpay (UPI, Cards, NetBanking, Wallets)" },
-                  { id: "Cash on delivery", label: "Cash on delivery" },
-                ].map((method) => (
-                  <label className={paymentMethod === method.id ? styles.optionSelected : ""} key={method.id}>
-                    <input
-                      type="radio"
-                      name="payment"
-                      checked={paymentMethod === method.id}
-                      onChange={() => {
-                        setPaymentMethod(method.id);
-                        setPaymentError("");
-                      }}
-                    />
-                    <span>{method.label}</span>
-                    {paymentMethod === method.id && <small>Selected</small>}
-                  </label>
-                ))}
-              </div>
-              {paymentError && <p className={styles.formHint} style={{ color: "#962314", fontWeight: 600 }} role="alert">{paymentError}</p>}
-              <p className={styles.paymentFineprint}>
-                {paymentMethod === "Razorpay"
-                  ? "Secured by Razorpay. Supports Google Pay, PhonePe, Paytm, Visa, Mastercard, RuPay & NetBanking."
-                  : "Pay with cash or UPI at your doorstep when your order arrives."}
-              </p>
-            </section>
-            <section className={styles.checkoutCard}>
-              <div className={styles.checkoutSectionTitle}><span>05</span><div><h2>Delivery updates</h2><p>Choose where this preview should show your order updates.</p></div></div>
-              <div className={styles.notificationOptions}>
-                {([ ["sms", "SMS", effectivePhone], ["email", "Email", effectiveEmail], ["whatsapp", "WhatsApp", effectivePhone] ] as const).map(([key, label, target]) => <label key={key}><input type="checkbox" checked={notifications[key]} onChange={(event) => setNotifications((current) => ({ ...current, [key]: event.target.checked }))} /><span><strong>{label}</strong><small>{target || "Add contact details above"}</small></span></label>)}
-              </div>
-              <p className={styles.formHint}>No external messages are sent in this local preview.</p>
-            </section>
+                <div className={styles.checkoutAuthModes} role="group" aria-label="Choose checkout sign-in">
+                  <button type="button" className={loginMode === "guest" ? styles.optionSelected : ""} onClick={() => setLoginMode("guest")}>Continue as guest</button>
+                  <button type="button" className={loginMode === "otp" ? styles.optionSelected : ""} onClick={() => setLoginMode("otp")}>Phone OTP</button>
+                  <button type="button" className={loginMode === "google" ? styles.optionSelected : ""} onClick={() => setLoginMode("google")}>Google sign-in</button>
+                </div>
+                {loginMode === "otp" && (
+                  <div className={styles.otpPanel}>
+                    <div className={styles.otpRow}><label>Mobile number<input type="tel" inputMode="tel" autoComplete="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setOtpVerified(false); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label><button className={styles.buttonOutline} type="button" onClick={handleSendCheckoutOtp} disabled={otpLoading || !/^[+0-9 ()-]{8,18}$/.test(effectivePhone)}>{otpLoading ? "Sending..." : "Send code"}</button></div>
+                    {otpSent && <div className={styles.otpRow}><label>One-time code<input inputMode="numeric" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} placeholder="6-digit code" /></label><button className={styles.buttonOutline} type="button" onClick={handleVerifyCheckoutOtp} disabled={otpLoading || !otp}>{otpLoading ? "Verifying..." : otpVerified ? "Verified ✓" : "Verify code"}</button></div>}
+                    <p className={otpVerified ? styles.formSuccess : styles.formHint} role="status">{otpFeedback || (otpVerified ? "Phone verified successfully." : "Enter phone number and click Send code.")}</p>
+                  </div>
+                )}
+                {loginMode === "google" && <p className={styles.formHint} role="status">Google sign-in is shown as a preview here. Continue with the profile details below.</p>}
+                <div className={styles.formGrid}>
+                  <label>Full name<input name="name" autoComplete="name" value={effectiveName} onChange={(event) => { setName(event.target.value); setNameTouched(true); setStepError(""); }} placeholder="Your name" required /></label>
+                  <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setOtpVerified(false); setStepError(""); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label>
+                  <label className={styles.formWide}>Email address<input name="email" type="email" autoComplete="email" value={effectiveEmail} onChange={(event) => { setEmail(event.target.value); setEmailTouched(true); setStepError(""); }} placeholder="you@example.com" required /></label>
+                </div>
+                <p className={styles.guestNote}>{loginMode === "guest" ? "Checking out as a guest is easy. Your order history stays in this browser preview." : "Your details are saved to this browser preview for order updates."}</p>
+                {stepError && <p className={styles.checkoutStepError} role="alert">{stepError}</p>}
+                <div className={styles.checkoutStepActions}>
+                  <Link href="/cart" className={styles.buttonOutline}>← Back to bag</Link>
+                  <button type="button" className={styles.buttonPrimary} onClick={goToStep2}>
+                    Continue to delivery →
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {step === 2 && (
+              <section className={`${styles.checkoutCard} ${styles.checkoutStepPanel}`}>
+                <div className={styles.checkoutSectionTitle}>
+                  <span>{isAuthenticated ? "01" : "02"}</span>
+                  <div>
+                    <h2>Where should we bring it?</h2>
+                    <p>Enter your PIN code first to auto-fill your city, state, and local area.</p>
+                  </div>
+                </div>
+
+                <div className={styles.formGrid}>
+                  <div className={`${styles.formWide} ${styles.pinFieldWrap}`}>
+                    <div className={styles.pinLabelRow}>
+                      <label htmlFor="checkout-pin">PIN code</label>
+                      <button
+                        type="button"
+                        className={styles.pinLocateBtn}
+                        onClick={detectCheckoutLocation}
+                        disabled={locatingPin || pinLookupLoading}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" />
+                          <circle cx="12" cy="10" r="2.2" />
+                        </svg>
+                        {locatingPin ? "Detecting location…" : "Use current location"}
+                      </button>
+                    </div>
+                    <div className={styles.pinInlineControl}>
+                      <input
+                        id="checkout-pin"
+                        name="pincode"
+                        autoComplete="postal-code"
+                        inputMode="numeric"
+                        maxLength={6}
+                        pattern="[1-9][0-9]{5}"
+                        value={effectivePin}
+                        onChange={(event) => {
+                          const nextPin = event.target.value.replace(/\D/g, "");
+                          setPin(nextPin);
+                          setPinTouched(true);
+                          setPinChecked(false);
+                          setPinPlaces([]);
+                          setStepError("");
+                          if (/^[1-9][0-9]{5}$/.test(nextPin)) {
+                            void lookupPinDetails(nextPin);
+                          }
+                        }}
+                        placeholder="Enter 6-digit PIN"
+                        required
+                      />
+                      <button
+                        type="button"
+                        className={styles.pinInlineBtn}
+                        onClick={checkPin}
+                        disabled={pinLookupLoading || locatingPin}
+                      >
+                        {pinLookupLoading ? "Checking…" : "Check"}
+                      </button>
+                    </div>
+                    {pinMessage && (
+                      <p role="status" className={pinChecked ? styles.formSuccess : styles.formHint} style={{ margin: "6px 0 0", fontSize: "13px" }}>
+                        {pinMessage}
+                      </p>
+                    )}
+                    {pinPlaces.length > 0 && (
+                      <div className={styles.pinPlaceChips} aria-label="Select locality">
+                        <small>Areas:</small>
+                        {pinPlaces.map((place) => (
+                          <button
+                            key={place}
+                            type="button"
+                            className={`${styles.pinPlaceChip} ${profile.landmark === place ? styles.pinPlaceChipActive : ""}`}
+                            onClick={() => saveProfile({ ...profile, landmark: place })}
+                          >
+                            {place}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <label>City<input name="city" autoComplete="address-level2" value={profile.city} onChange={(event) => { saveProfile({ ...profile, city: event.target.value }); setStepError(""); }} placeholder="City" required /></label>
+                  <label>State<input name="state" autoComplete="address-level1" value={profile.state} onChange={(event) => { saveProfile({ ...profile, state: event.target.value }); setStepError(""); }} placeholder="State" required /></label>
+                  <label className={styles.formWide}>Street address<input name="address" autoComplete="street-address" value={profile.address} onChange={(event) => { saveProfile({ ...profile, address: event.target.value }); setStepError(""); }} placeholder="House number, building and street" required /></label>
+                  <label className={styles.formWide}>Area or landmark <small>Optional</small><input name="landmark" value={profile.landmark} onChange={(event) => saveProfile({ ...profile, landmark: event.target.value })} placeholder="Locality, apartment or nearby landmark" /></label>
+                </div>
+
+                {stepError && <p className={styles.checkoutStepError} role="alert">{stepError}</p>}
+                <div className={styles.checkoutStepActions}>
+                  {isAuthenticated ? (
+                    <Link href="/cart" className={styles.buttonOutline}>← Back to bag</Link>
+                  ) : (
+                    <button type="button" className={styles.buttonOutline} onClick={() => { setStepError(""); setStep(1); }}>
+                      ← Back
+                    </button>
+                  )}
+                  <button type="button" className={styles.buttonPrimary} onClick={goToStep3}>
+                    Continue to payment →
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {step === 3 && (
+              <section className={`${styles.checkoutCard} ${styles.checkoutStepPanel}`}>
+                <div className={styles.checkoutSectionTitle}>
+                  <span>{isAuthenticated ? "02" : "03"}</span>
+                  <div>
+                    <h2>Choose how to pay</h2>
+                    <p>Pay securely online with Razorpay or choose Cash on delivery.</p>
+                  </div>
+                </div>
+
+                <div className={styles.checkoutReviewStrip}>
+                  <div>
+                    <small>Delivering to</small>
+                    <strong>{effectiveName} · {effectivePhone}</strong>
+                    <span>{profile.address}{profile.landmark ? `, ${profile.landmark}` : ""}, {profile.city}, {profile.state} – {effectivePin}</span>
+                  </div>
+                  <button type="button" className={styles.checkoutEditBtn} onClick={() => setStep(2)}>Change</button>
+                </div>
+
+                <div className={styles.paymentOptions}>
+                  {[
+                    { id: "Razorpay", label: "Razorpay (UPI, Cards, NetBanking, Wallets)" },
+                    { id: "Cash on delivery", label: "Cash on delivery" },
+                  ].map((method) => (
+                    <label className={paymentMethod === method.id ? styles.optionSelected : ""} key={method.id}>
+                      <input
+                        type="radio"
+                        name="payment"
+                        checked={paymentMethod === method.id}
+                        onChange={() => {
+                          setPaymentMethod(method.id);
+                          setPaymentError("");
+                        }}
+                      />
+                      <span>{method.label}</span>
+                      {paymentMethod === method.id && <small>Selected</small>}
+                    </label>
+                  ))}
+                </div>
+                {paymentError && <p className={styles.formHint} style={{ color: "#962314", fontWeight: 600 }} role="alert">{paymentError}</p>}
+                <p className={styles.paymentFineprint}>
+                  {paymentMethod === "Razorpay"
+                    ? "Secured by Razorpay. Supports Google Pay, PhonePe, Paytm, Visa, Mastercard, RuPay & NetBanking."
+                    : "Pay with cash or UPI at your doorstep when your order arrives."}
+                </p>
+
+                <div className={styles.checkoutSubBlock}>
+                  <h3>Delivery updates</h3>
+                  <div className={styles.notificationOptions}>
+                    {([ ["sms", "SMS", effectivePhone], ["email", "Email", effectiveEmail], ["whatsapp", "WhatsApp", effectivePhone] ] as const).map(([key, label, target]) => <label key={key}><input type="checkbox" checked={notifications[key]} onChange={(event) => setNotifications((current) => ({ ...current, [key]: event.target.checked }))} /><span><strong>{label}</strong><small>{target || "Add contact details above"}</small></span></label>)}
+                  </div>
+                </div>
+
+                <div className={styles.checkoutStepActions}>
+                  <button type="button" className={styles.buttonOutline} onClick={() => { setStepError(""); setStep(2); }}>
+                    ← Back
+                  </button>
+                  <button className={styles.buttonPrimary} type="submit" disabled={paymentLoading}>
+                    {paymentLoading
+                      ? "Opening Razorpay…"
+                      : paymentMethod === "Razorpay"
+                      ? `Pay ${formatPrice(total)} with Razorpay →`
+                      : "Place my order →"}
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
           <aside className={styles.summaryCard + " " + styles.checkoutSummary}>
             <span className={styles.eyebrow}>Nearly home</span>
@@ -496,15 +855,7 @@ export function CheckoutPage() {
             })}</div>
             <div className={styles.summaryRows}><div><span>Subtotal</span><span>{formatPrice(subtotal)}</span></div>{discount > 0 && <div><span>Offer savings</span><span>−{formatPrice(discount)}</span></div>}<div><span>Delivery</span><span>{shipping === 0 ? "Free" : formatPrice(shipping)}</span></div></div>
             <div className={styles.summaryTotal}><span>Total</span><strong>{formatPrice(total)}</strong></div>
-            <button className={styles.buttonPrimary + " " + styles.fullButton} type="submit" disabled={paymentLoading || (loginMode === "otp" && !otpVerified) || !pinChecked}>
-              {paymentLoading
-                ? "Opening Razorpay…"
-                : paymentMethod === "Razorpay"
-                ? `Pay ${formatPrice(total)} with Razorpay →`
-                : "Place my order →"}
-            </button>
             <p className={styles.checkoutLegal}>By placing your order, you agree to our <Link href="/terms">terms of service</Link>.</p>
-            <div className={styles.checkoutEco}><span aria-hidden="true">✳</span> Packed thoughtfully, with less waste in mind.</div>
           </aside>
         </form>
       </div>
@@ -525,11 +876,11 @@ export function OrderConfirmationPage({ orderId = "" }: { orderId?: string }) {
     <div className={styles.flowPage}>
       <div className={styles.confirmationWrap}>
         <div className={styles.confirmationIcon}><span>✓</span></div>
-        <span className={styles.eyebrow}>A good thing is on its way</span>
+        {/* <span className={styles.eyebrow}>A good thing is on its way</span> */}
         <h1>Thank you, {activeOrder.customerName.split(" ")[0]}.</h1>
         <p>Your order is in our hands. The update preferences are saved for <strong>{activeOrder.phone}</strong>.</p>
         <div className={styles.orderNumber}>Order <strong>#{activeOrder.id}</strong><span>{formatPrice(activeOrder.total)}</span></div>
-        <p className={styles.formHint}>Updates requested: {requestedChannels.length ? requestedChannels.join(", ") : "none"}. This preview does not send external messages.</p>
+        <p className={styles.confirmationUpdatesNote}>Updates requested: {requestedChannels.length ? requestedChannels.join(", ") : "none"}. This preview does not send external messages.</p>
         <div className={styles.trackingCard}>
           <div className={styles.trackingHeader}><div><span className={styles.eyebrow}>Your order journey</span><h2>{steps[currentStep]}</h2></div><span className={styles.trackingBadge}>{currentStep === 4 ? "Delivered" : `Step ${currentStep + 1} of ${steps.length}`}</span></div>
           <ol className={styles.trackingSteps}>{steps.map((step, index) => <li className={index < currentStep ? styles.trackingComplete : index === currentStep ? styles.trackingCurrent : ""} key={step}><span>{index < currentStep ? "✓" : String(index + 1).padStart(2, "0")}</span><div><strong>{step}</strong>{index === currentStep && <small>{index === 0 ? "We’ve received your order." : "Your order update is saved in this preview."}</small>}</div></li>)}</ol>
@@ -537,624 +888,16 @@ export function OrderConfirmationPage({ orderId = "" }: { orderId?: string }) {
           <p className={styles.formHint}>Updates are previewed here. SMS, email and WhatsApp delivery need live service connections.</p>
         </div>
         <div className={styles.packagingNote}>
-          <div style={{ position: "relative", width: "100%", height: "200px", borderRadius: "4px", overflow: "hidden", marginBottom: "16px" }}>
-            <Image src="/shop/delivery-parcel.jpg" alt="Artisanal hand-packed spice parcel from Amma's kitchen" fill style={{ objectFit: "cover" }} sizes="(max-width: 710px) 100vw, 710px" />
+          <div className={styles.packagingPhoto}>
+            <Image src="/shop/delivery-parcel.jpg" alt="Artisanal hand-packed spice parcel from Amma's kitchen" fill style={{ objectFit: "cover" }} sizes="(max-width: 710px) 100vw, 240px" />
           </div>
-          <span className={styles.eyebrow}>Packed with care</span>
-          <p>Every order is checked, wrapped thoughtfully in eco-friendly kraft packaging, and prepared with the same care we bring to a family kitchen.</p>
+          <div className={styles.packagingCopy}>
+            <span className={styles.eyebrow}>Packed with care</span>
+            <p>Every order is checked, wrapped thoughtfully in eco-friendly kraft packaging, and prepared with the same care we bring to a family kitchen.</p>
+          </div>
         </div>
         <div className={styles.confirmationActions}><Link className={styles.buttonPrimary} href="/account">See your order details</Link><Link className={styles.buttonOutline} href="/shop/all">Back to the pantry</Link></div>
         <p className={styles.ecoNote}>Packed thoughtfully, with care for the little things and the planet.</p>
-      </div>
-    </div>
-  );
-}
-
-export function AccountPage() {
-  const {
-    isAuthenticated,
-    login,
-    logout,
-    openLoginModal,
-    order,
-    orders,
-    profile,
-    saveProfile,
-    servicePin,
-    saveServicePin,
-    reviews,
-    wishlist,
-    returnRequests,
-    createReturnRequest,
-    subscription,
-    saveSubscription,
-    recipeEmailOptIn,
-    setRecipeEmailOptIn,
-  } = useShop();
-
-  const history = orders.length ? orders : order ? [order] : [];
-  const latestOrder = order ?? history[0] ?? null;
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [profileMessage, setProfileMessage] = useState("");
-  const [pinMessage, setPinMessage] = useState("");
-  const [returnOpen, setReturnOpen] = useState(false);
-  const [returnNote, setReturnNote] = useState("");
-  const [returnPhoto, setReturnPhoto] = useState("");
-  const [returnOrderId, setReturnOrderId] = useState("");
-  const [returnMessage, setReturnMessage] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [refillProduct, setRefillProduct] = useState(products[0].id);
-  const [refillProductTouched, setRefillProductTouched] = useState(false);
-  const [refillFrequency, setRefillFrequency] = useState("30");
-  const [refillFrequencyTouched, setRefillFrequencyTouched] = useState(false);
-  const [refillMessage, setRefillMessage] = useState("");
-
-  // Login Gate state for unauthenticated users
-  const [gateIdentifier, setGateIdentifier] = useState("");
-  const [gateName, setGateName] = useState("");
-  const [gateError, setGateError] = useState("");
-
-  const rewardPoints = history.reduce((totalPoints, placedOrder) => totalPoints + Math.floor(placedOrder.total / 10), 0);
-  const selectedRefillProduct = refillProductTouched ? refillProduct : subscription?.productId ?? refillProduct;
-  const selectedRefillFrequency = refillFrequencyTouched ? refillFrequency : String(subscription?.frequencyDays ?? refillFrequency);
-  const savedProducts = products.filter((product) => wishlist.includes(product.id));
-  const day3 = latestOrder ? new Date(new Date(latestOrder.placedAt).getTime() + 3 * 24 * 60 * 60 * 1000) : null;
-  const day30 = latestOrder ? new Date(new Date(latestOrder.placedAt).getTime() + 30 * 24 * 60 * 60 * 1000) : null;
-
-  function handleGateLogin(e: FormEvent) {
-    e.preventDefault();
-    const clean = gateIdentifier.trim();
-    if (!clean) {
-      setGateError("Please enter your mobile number or email address.");
-      return;
-    }
-    const isEmail = clean.includes("@");
-    const isPhone = clean.replace(/\D/g, "").length >= 10;
-    if (!isEmail && !isPhone) {
-      setGateError("Please enter a valid 10-digit mobile number or email address.");
-      return;
-    }
-    setGateError("");
-    login({ identifier: clean, name: gateName });
-  }
-
-  function updateProfile(update: Partial<typeof profile>) {
-    saveProfile({ ...profile, ...update });
-    setProfileMessage("");
-  }
-
-  function saveProfileDetails(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setProfileOpen(false);
-    setProfileMessage("Your profile details are saved in this browser.");
-  }
-
-  function checkAccountPin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!/^[1-9][0-9]{5}$/.test(servicePin)) {
-      setPinMessage("Enter a valid 6-digit PIN code.");
-      return;
-    }
-    setPinMessage("PIN saved for this preview. Live serviceability is confirmed at checkout.");
-  }
-
-  function submitReturn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!returnNote.trim()) return;
-    createReturnRequest(returnNote, returnPhoto, returnOrderId || latestOrder?.id);
-    setReturnMessage("Your return request is saved in this preview.");
-    setReturnNote("");
-    setReturnPhoto("");
-  }
-
-  function submitRefill(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    saveSubscription({
-      productId: selectedRefillProduct,
-      packSize: products.find((product) => product.id === selectedRefillProduct)?.packSizes[1].label ?? "500 g",
-      frequencyDays: Number(selectedRefillFrequency),
-      email: profile.email,
-      active: true,
-    });
-    setRecipeEmailOptIn(true);
-    setRefillMessage("Your refill reminder is saved in this browser preview.");
-  }
-
-  async function copyReferralCode() {
-    try {
-      await navigator.clipboard.writeText("AMMAHOME");
-    } catch {
-      // The preview still confirms the code if clipboard access is unavailable.
-    }
-    setCopied(true);
-  }
-
-  // --- UNAUTHENTICATED STATE: Clean, Warm Login Gate ---
-  if (!isAuthenticated) {
-    return (
-      <div className={styles.accountPage}>
-        <div className={styles.contentWidth}>
-          <Breadcrumbs items={[{ label: "Your account" }]} />
-
-          <div className={styles.accountGate}>
-            <div className={styles.accountGateCard}>
-              <div className={styles.accountGateHeader}>
-                <span className={styles.accountGateBadge}>Amma’s Kitchen Family</span>
-                <h1>Sign in to your account</h1>
-                <p>
-                  To view your orders, live spice tracking, saved delivery addresses, and pantry favourites, please sign in with your mobile number or email.
-                </p>
-              </div>
-
-              <form className={styles.accountGateForm} onSubmit={handleGateLogin}>
-                <label className={styles.loginLabel}>
-                  <span>Mobile number or Email address</span>
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    placeholder="e.g. 98401 23456 or you@gmail.com"
-                    value={gateIdentifier}
-                    onChange={(e) => {
-                      setGateIdentifier(e.target.value);
-                      setGateError("");
-                    }}
-                    required
-                  />
-                </label>
-
-                <label className={styles.loginLabel}>
-                  <span>Your name <small>(optional)</small></span>
-                  <input
-                    type="text"
-                    autoComplete="name"
-                    placeholder="How shall Amma greet you?"
-                    value={gateName}
-                    onChange={(e) => setGateName(e.target.value)}
-                  />
-                </label>
-
-                {gateError && <p className={styles.loginError} role="alert">{gateError}</p>}
-
-                <div className={styles.accountGateActions}>
-                  <button type="submit" className={styles.buttonPrimary}>
-                    Sign in to my kitchen <span aria-hidden="true">→</span>
-                  </button>
-                  <button type="button" className={styles.buttonOutline} onClick={openLoginModal}>
-                    Use quick OTP modal
-                  </button>
-                </div>
-
-                <div className={styles.loginDemoSection}>
-                  <span className={styles.loginDemoLabel}>Quick test sign-in:</span>
-                  <div className={styles.loginDemoChips}>
-                    <button
-                      type="button"
-                      className={styles.loginDemoChip}
-                      onClick={() => login({ identifier: "98401 23456", name: "Priya Raman" })}
-                    >
-                      Sign in as Priya Raman
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.loginDemoChip}
-                      onClick={() => login({ identifier: "karthik@example.com", name: "Karthik S." })}
-                    >
-                      Sign in as Karthik
-                    </button>
-                  </div>
-                </div>
-
-                <p className={styles.loginTrustNote}>
-                  <span>🔒</span> Your information is completely safe with us. We only use it for order updates and dispatch notifications.
-                </p>
-              </form>
-            </div>
-
-            <div className={styles.accountGateFeatures}>
-              <div className={styles.accountGateFeature}>
-                <span className={styles.accountGateFeatureIcon}>🌿</span>
-                <h3>Fresh Small-Batch Spices</h3>
-                <p>Track your parcels right from the mortar pestle grind to your kitchen shelf.</p>
-              </div>
-              <div className={styles.accountGateFeature}>
-                <span className={styles.accountGateFeatureIcon}>📦</span>
-                <h3>Effortless Reordering</h3>
-                <p>Never run out of your favourite chutney powder with automated refill reminders.</p>
-              </div>
-              <div className={styles.accountGateFeature}>
-                <span className={styles.accountGateFeatureIcon}>♡</span>
-                <h3>Family Thank-You Points</h3>
-                <p>Earn reward points with every purchase to share and redeem on special kitchen blends.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // --- AUTHENTICATED STATE: Warm, Aesthetic Profile & Order Dashboard ---
-  const userInitial = (profile.name || "A").trim().charAt(0).toUpperCase();
-
-  return (
-    <div className={styles.accountPage}>
-      <div className={styles.contentWidth}>
-        <Breadcrumbs items={[{ label: "Your account" }]} />
-
-        {/* Welcoming User Header Banner */}
-        <div className={styles.accountWelcomeBar}>
-          <div className={styles.accountWelcomeAvatar} aria-hidden="true">
-            {userInitial}
-          </div>
-          <div className={styles.accountWelcomeInfo}>
-            <span className={styles.accountWelcomeBadge}>Amma’s Kitchen Family Member</span>
-            <h1>Vanakkam, {profile.name || "Friend"}!</h1>
-            <p>
-              {profile.phone || profile.email ? (
-                <>Signed in as <strong>{profile.phone || profile.email}</strong></>
-              ) : (
-                "Welcome to your kitchen pantry corner."
-              )}
-            </p>
-          </div>
-          <div className={styles.accountWelcomeActions}>
-            <Link href="/saved" className={styles.buttonOutline}>
-              Saved favourites ({wishlist.length})
-            </Link>
-            <button
-              type="button"
-              className={styles.accountSignOutBtn}
-              onClick={logout}
-              title="Sign out of your account"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.profileLayout}>
-          <div className={styles.profileMain}>
-            {/* Delivery Details & Profile */}
-            <section className={styles.accountCard + " " + styles.accountProfile}>
-              <div className={styles.accountCardTitle}>
-                <div>
-                  <span className={styles.eyebrow}>Your kitchen profile</span>
-                  <h2>{profile.name || "Delivery details"}</h2>
-                </div>
-                <button
-                  className={styles.textButton}
-                  type="button"
-                  onClick={() => setProfileOpen((open) => !open)}
-                >
-                  {profileOpen ? "Close edit" : "Edit profile details"}
-                </button>
-              </div>
-
-              {profileOpen ? (
-                <form className={styles.profileForm} onSubmit={saveProfileDetails}>
-                  <label>
-                    Full name
-                    <input
-                      autoComplete="name"
-                      value={profile.name}
-                      onChange={(event) => updateProfile({ name: event.target.value })}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Mobile number
-                    <input
-                      type="tel"
-                      autoComplete="tel"
-                      value={profile.phone}
-                      onChange={(event) => updateProfile({ phone: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Email address
-                    <input
-                      type="email"
-                      autoComplete="email"
-                      value={profile.email}
-                      onChange={(event) => updateProfile({ email: event.target.value })}
-                    />
-                  </label>
-                  <label className={styles.formWide}>
-                    Street address
-                    <input
-                      autoComplete="street-address"
-                      value={profile.address}
-                      onChange={(event) => updateProfile({ address: event.target.value })}
-                    />
-                  </label>
-                  <label className={styles.formWide}>
-                    Apartment, floor or landmark
-                    <input
-                      value={profile.landmark}
-                      onChange={(event) => updateProfile({ landmark: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    City
-                    <input
-                      autoComplete="address-level2"
-                      value={profile.city}
-                      onChange={(event) => updateProfile({ city: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    State
-                    <input
-                      autoComplete="address-level1"
-                      value={profile.state}
-                      onChange={(event) => updateProfile({ state: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    PIN code
-                    <input
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={profile.pincode}
-                      onChange={(event) => updateProfile({ pincode: event.target.value.replace(/\D/g, "") })}
-                    />
-                  </label>
-                  <button className={styles.buttonPrimary} type="submit">
-                    Save kitchen details
-                  </button>
-                </form>
-              ) : (
-                <div className={styles.profileSummary}>
-                  <div className={styles.profileDetailRow}>
-                    <span className={styles.profileDetailLabel}>Contact</span>
-                    <p>
-                      {profile.phone || "No phone added"}
-                      {profile.email ? ` · ${profile.email}` : ""}
-                    </p>
-                  </div>
-                  <div className={styles.profileDetailRow}>
-                    <span className={styles.profileDetailLabel}>Address</span>
-                    <p>
-                      {[profile.address, profile.landmark, profile.city, profile.state, profile.pincode]
-                        .filter(Boolean)
-                        .join(", ") || "No saved delivery address yet. Click 'Edit profile details' above to add one."}
-                    </p>
-                  </div>
-                  {profileMessage && <span className={styles.formSuccess} role="status">{profileMessage}</span>}
-                </div>
-              )}
-            </section>
-
-            {/* Orders Section */}
-            <section className={styles.accountCard + " " + styles.accountOrders}>
-              <div className={styles.accountCardTitle}>
-                <div>
-                  <span className={styles.eyebrow}>Orders & delivery</span>
-                  <h2>Your order history</h2>
-                </div>
-                <span className={styles.trackingBadge}>{history.length} {history.length === 1 ? "order" : "orders"}</span>
-              </div>
-
-              {history.length ? (
-                <div className={styles.orderHistoryList}>
-                  {history.map((placedOrder) => {
-                    const status = ["Order received", "Being prepared", "On its way", "Out for delivery", "Delivered"][
-                      Math.max(0, Math.min(4, placedOrder.trackingStep ?? 0))
-                    ];
-                    return (
-                      <article className={styles.orderHistoryItem} key={placedOrder.id}>
-                        <div className={styles.orderHistoryHeader}>
-                          <div>
-                            <span className={styles.eyebrow}>
-                              {new Date(placedOrder.placedAt).toLocaleDateString("en-IN", {
-                                day: "numeric",
-                                month: "long",
-                                year: "numeric",
-                              })}
-                            </span>
-                            <h3>Order #{placedOrder.id}</h3>
-                          </div>
-                          <span className={styles.trackingBadge}>{status}</span>
-                        </div>
-
-                        <div className={styles.orderHistoryProducts}>
-                          {placedOrder.items.map((item) => (
-                            <div key={item.productId + item.packSize} className={styles.orderProductChip}>
-                              <span className={styles.orderProductDot}>•</span>
-                              <span>
-                                <strong>{item.quantity} × {productById(item.productId)?.name}</strong>
-                                <small>({item.packSize})</small>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className={styles.orderHistoryFooter}>
-                          <strong>Total: {formatPrice(placedOrder.total)}</strong>
-                          <div className={styles.orderActionLinks}>
-                            <Link href={`/order-confirmation?order=${placedOrder.id}`} className={styles.textButton}>
-                              Track delivery <span aria-hidden="true">→</span>
-                            </Link>
-                            <Link href={`/review?order=${placedOrder.id}`} className={styles.textButton}>
-                              Leave review <span aria-hidden="true">→</span>
-                            </Link>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className={styles.accountEmpty}>
-                  <div className={styles.emptyMark}>♡</div>
-                  <h2>Your pantry journey begins here.</h2>
-                  <p>Once you place an order, live delivery updates, cooking tips, and invoices will appear right here.</p>
-                  <Link className={styles.buttonPrimary} href="/shop/all">
-                    Explore Amma’s Spices
-                  </Link>
-                </div>
-              )}
-            </section>
-
-            {/* Delivery Serviceability PIN Check */}
-            <section className={styles.accountCard + " " + styles.accountRegionCheck}>
-              <div>
-                <span className={styles.eyebrow}>Fresh flavour, delivered to your door</span>
-                <h2>Check your delivery PIN</h2>
-                <p>Keep your delivery location verified for speedy doorstep drop-offs.</p>
-              </div>
-              <form className={styles.pinForm} onSubmit={checkAccountPin}>
-                <label className="sr-only" htmlFor="account-pin">6-digit PIN code</label>
-                <input
-                  id="account-pin"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="6-digit PIN code"
-                  value={servicePin}
-                  onChange={(event) => saveServicePin(event.target.value.replace(/\D/g, ""))}
-                />
-                <button type="submit">Verify PIN</button>
-              </form>
-              {pinMessage && <span className={styles.formHint} role="status">{pinMessage}</span>}
-            </section>
-
-            {/* Saved Wishlist Favourites */}
-            {savedProducts.length > 0 && (
-              <section className={styles.accountSaved}>
-                <div className={styles.accountSavedHeader}>
-                  <span className={styles.eyebrow}>Saved for later</span>
-                  <h2>Your kitchen favourites</h2>
-                </div>
-                <div className={styles.productGrid}>
-                  {savedProducts.map((product) => (
-                    <ProductCard key={product.id} product={product} compact />
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
-
-          {/* Aside Column */}
-          <aside className={styles.profileAside}>
-            {/* Thank-you Points */}
-            <section className={styles.rewardCard}>
-              <span className={styles.rewardStar}>✳</span>
-              <span className={styles.eyebrow}>A little thank-you</span>
-              <h2>{rewardPoints} <small>points</small></h2>
-              <p>Earn 1 point for every ₹10 in your orders. Your points add up here for kitchen gifts.</p>
-              {latestOrder && (
-                <Link href={`/review?order=${latestOrder.id}`}>
-                  {reviews.some((savedReview) => savedReview.orderId === latestOrder.id)
-                    ? "View your review"
-                    : "Leave a review"}{" "}
-                  <span aria-hidden="true">→</span>
-                </Link>
-              )}
-            </section>
-
-            {/* Referral Code */}
-            <section className={styles.accountCard}>
-              <span className={styles.eyebrow}>Share a little love</span>
-              <h2>Your referral code</h2>
-              <p>Know someone who loves traditional cooking? Share this code for ₹50 off their first order.</p>
-              <div className={styles.referralCode}>AMMAHOME</div>
-              <button className={styles.buttonOutline} type="button" onClick={copyReferralCode}>
-                {copied ? "Copied to clipboard" : "Copy referral code"}
-              </button>
-              <span className={styles.formHint} role="status">
-                {copied ? "AMMAHOME is copied and ready to share!" : "Your friend can enter this code at checkout."}
-              </span>
-            </section>
-
-            {/* Subscribe & Refill */}
-            <section className={styles.accountCard}>
-              <span className={styles.eyebrow}>A refill when you need it</span>
-              <h2>Subscribe & save</h2>
-              <p>Choose a pantry favourite and a reminder rhythm that suits your kitchen routine.</p>
-              <form className={styles.refillForm} onSubmit={submitRefill}>
-                <label>
-                  Product
-                  <select
-                    value={selectedRefillProduct}
-                    onChange={(event) => {
-                      setRefillProduct(event.target.value);
-                      setRefillProductTouched(true);
-                    }}
-                  >
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Repeat every
-                  <select
-                    value={selectedRefillFrequency}
-                    onChange={(event) => {
-                      setRefillFrequency(event.target.value);
-                      setRefillFrequencyTouched(true);
-                    }}
-                  >
-                    <option value="30">30 days</option>
-                    <option value="45">45 days</option>
-                    <option value="60">60 days</option>
-                  </select>
-                </label>
-                <label>
-                  Email for reminders
-                  <input
-                    type="email"
-                    value={profile.email}
-                    onChange={(event) => updateProfile({ email: event.target.value })}
-                    placeholder="you@example.com"
-                    required
-                  />
-                </label>
-                <button className={styles.buttonPrimary} type="submit">
-                  {subscription?.active ? "Update refill reminder" : "Save refill reminder"}
-                </button>
-                {subscription?.active && (
-                  <button className={styles.removeCoupon} type="button" onClick={() => saveSubscription(null)}>
-                    Pause my refill
-                  </button>
-                )}
-                {refillMessage && <span className={styles.formSuccess} role="status">{refillMessage}</span>}
-              </form>
-              <p className={styles.formHint}>This preview saves a gentle reminder; no unexpected automated charges.</p>
-            </section>
-          </aside>
-        </div>
-
-        {/* Post-Purchase Reassurance Strip */}
-        <section className={styles.postPurchaseNudges}>
-          <article>
-            <span className={styles.eyebrow}>Day-3 check-in</span>
-            <h2>How did it taste at home?</h2>
-            <p>
-              {day3
-                ? `Your review reminder is planned for ${day3.toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "long",
-                  })}.`
-                : "After your delivery, we would love to hear how your family enjoyed the flavours."}
-            </p>
-            {latestOrder && (
-              <Link className={styles.buttonOutline} href={`/review?order=${latestOrder.id}`}>
-                Write a review <span aria-hidden="true">→</span>
-              </Link>
-            )}
-          </article>
-          <article>
-            <span className={styles.eyebrow}>For another good meal</span>
-            <h2>Keep a favourite close by.</h2>
-            <p>Stock your pantry with freshly roasted coriander, sun-dried chillies, and stone-ground podis.</p>
-            <Link className={styles.buttonPrimary} href="/shop/all">
-              Browse the pantry <span aria-hidden="true">→</span>
-            </Link>
-          </article>
-        </section>
       </div>
     </div>
   );

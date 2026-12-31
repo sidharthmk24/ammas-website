@@ -70,7 +70,7 @@ export default function FaqsPage() {
         <div className={styles.container}>
           <section className={styles.faqSection} style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }} aria-labelledby="faq-title">
             <div className={styles.faqHeader}>
-              <span className={styles.contactEyebrow}>KITCHEN HELP DESK</span>
+             
               <h1 id="faq-title" className={styles.mainTitle} style={{ marginBottom: "10px" }}>
                 Frequently asked at the kitchen counter
               </h1>

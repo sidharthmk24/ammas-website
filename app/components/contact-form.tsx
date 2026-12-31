@@ -104,63 +104,63 @@ export function ContactForm() {
       <form className={styles.boxedFormStack} onSubmit={handleSubmit} noValidate>
         <div className={styles.boxedFieldWrap}>
           <label className={styles.boxedField} htmlFor="contact-name">
-            <span className={styles.boxedLabel}>Name*</span>
             <input
               id="contact-name"
               name="name"
               type="text"
-              placeholder="e.g. Ananya Nair"
+              placeholder=" "
               value={fields.name}
               onChange={(e) => handleChange("name", e.target.value)}
               aria-invalid={Boolean(errors.name)}
             />
+            <span className={styles.boxedLabel}>Name*</span>
           </label>
           {errors.name && <p className={styles.fieldError}>{errors.name}</p>}
         </div>
 
         <div className={styles.boxedFieldWrap}>
           <label className={styles.boxedField} htmlFor="contact-email">
-            <span className={styles.boxedLabel}>Email*</span>
             <input
               id="contact-email"
               name="email"
               type="email"
-              placeholder="e.g. ananya@email.com"
+              placeholder=" "
               value={fields.email}
               onChange={(e) => handleChange("email", e.target.value)}
               aria-invalid={Boolean(errors.email)}
             />
+            <span className={styles.boxedLabel}>Email*</span>
           </label>
           {errors.email && <p className={styles.fieldError}>{errors.email}</p>}
         </div>
 
         <div className={styles.boxedFieldWrap}>
           <label className={styles.boxedField} htmlFor="contact-phone">
-            <span className={styles.boxedLabel}>Phone*</span>
             <input
               id="contact-phone"
               name="phone"
               type="tel"
-              placeholder="e.g. +91 98471 23456"
+              placeholder=" "
               value={fields.phone}
               onChange={(e) => handleChange("phone", e.target.value)}
               aria-invalid={Boolean(errors.phone)}
             />
+            <span className={styles.boxedLabel}>Phone*</span>
           </label>
           {errors.phone && <p className={styles.fieldError}>{errors.phone}</p>}
         </div>
 
         <div className={styles.boxedFieldWrap}>
-          <label className={styles.boxedField} htmlFor="contact-comment">
-            <span className={styles.boxedLabel}>Comment</span>
+          <label className={`${styles.boxedField} ${styles.boxedFieldTextarea}`} htmlFor="contact-comment">
             <textarea
               id="contact-comment"
               name="comment"
               rows={5}
-              placeholder="Leave us a message..."
+              placeholder=" "
               value={fields.comment}
               onChange={(e) => handleChange("comment", e.target.value)}
             />
+            <span className={styles.boxedLabel}>Comment</span>
           </label>
         </div>
 

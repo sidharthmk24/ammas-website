@@ -191,13 +191,30 @@ export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconN
     );
   }
 
+  if (name === "heart") {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="2 2 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        xmlns="http://www.w3.org/2000/svg"
+        {...props}
+      >
+        <path d="M20.3 8.8c0 5-8.3 10.3-8.3 10.3S3.7 13.8 3.7 8.8a4.5 4.5 0 0 1 8.3-2.4 4.5 4.5 0 0 1 8.3 2.4Z" />
+      </svg>
+    );
+  }
+
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  const paths: Record<Exclude<IconName, "search" | "cart" | "user" | "profile" | "phone" | "mail" | "whatsapp" | "instagram" | "facebook">, ReactNode> = {
+  const paths: Record<Exclude<IconName, "search" | "cart" | "user" | "profile" | "phone" | "mail" | "whatsapp" | "instagram" | "facebook" | "heart">, ReactNode> = {
     menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
     bag: <><path d="M5 8h14l-1 12H6L5 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
     home: <><path d="m3 10 9-7 9 7" /><path d="M5.5 9v11h13V9M9.5 20v-6h5v6" /></>,
-    heart: <><path d="M20.3 8.8c0 5-8.3 10.3-8.3 10.3S3.7 13.8 3.7 8.8a4.5 4.5 0 0 1 8.3-2.4 4.5 4.5 0 0 1 8.3 2.4Z" /></>,
     clock: <><circle cx="12" cy="12" r="8.6" /><path d="M12 7v5l3.2 2" /></>,
     arrow: <><path d="M4 12h15M13 5l7 7-7 7" /></>,
     plus: <><path d="M12 5v14M5 12h14" /></>,

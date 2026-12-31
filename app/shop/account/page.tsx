@@ -1,4 +1,4 @@
-import { AccountPage } from "../flow-pages";
+import { AccountPage } from "./account-page";
 
 export default function AccountRoute() {
   return <AccountPage />;

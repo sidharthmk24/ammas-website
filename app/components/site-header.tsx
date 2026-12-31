@@ -7,6 +7,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { products as fallbackProducts, type PantryProduct } from "../shop/data";
 import { Icon } from "./site-icons";
 import { useSite } from "./providers";
+import { openCartOrNavigate } from "./cart-drawer";
+import { ShopProvider } from "../shop/shop-context";
+import { LoginModal } from "../shop/components";
 
 const navigation = [
   { label: "Home", href: "/" },
@@ -19,13 +22,16 @@ const navigation = [
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [catalogProducts, setCatalogProducts] = useState<PantryProduct[]>(fallbackProducts);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const accountWrapRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const router = useRouter();
-  const { cartCount, wishlistCount } = useSite();
+  const { cartCount, wishlistCount, account, signOutAccount } = useSite();
 
   const isCatalogPage =
     pathname === "/shop/all" || pathname.startsWith("/collections") || pathname.startsWith("/categories");
@@ -62,6 +68,26 @@ export function SiteHeader() {
       document.removeEventListener("keydown", handleEsc);
     };
   }, [searchOpen]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (accountWrapRef.current && !accountWrapRef.current.contains(event.target as Node)) {
+        setAccountOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setAccountOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [accountOpen]);
 
   function updateSearch(nextValue: string) {
     setSearchTerm(nextValue);
@@ -166,10 +192,101 @@ export function SiteHeader() {
             <Icon name="heart" />
             {wishlistCount > 0 && <span className="cart-count">{wishlistCount}</span>}
           </Link>
-          <Link className="header-icon cart-link" href="/cart" aria-label={`Shopping bag, ${cartCount} items`}>
+          <Link
+            className="header-icon cart-link"
+            href="/cart"
+            aria-label={`Shopping bag, ${cartCount} items`}
+            onClick={(e) => {
+              if (window.innerWidth >= 768) {
+                e.preventDefault();
+                openCartOrNavigate((href) => router.push(href));
+              }
+            }}
+          >
             <Icon name="cart" />
             {cartCount > 0 && <span className="cart-count">{cartCount}</span>}
           </Link>
+          <div ref={accountWrapRef} className="header-account-wrap">
+            <button
+              type="button"
+              className="header-icon header-account-btn"
+              aria-label={account.isAuthenticated ? `Account menu for ${account.name || "user"}` : "Account and sign in"}
+              aria-expanded={accountOpen}
+              onClick={() => setAccountOpen((open) => !open)}
+            >
+              {account.isAuthenticated && account.photoURL ? (
+                <img
+                  src={account.photoURL}
+                  alt={account.name || "Profile"}
+                  className="header-avatar-img"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <Icon name="user" />
+              )}
+              {account.isAuthenticated && <span className="header-account-dot" aria-hidden="true" />}
+            </button>
+
+            {accountOpen && (
+              <div className="header-account-dropdown" role="dialog" aria-label="Account details">
+                {account.isAuthenticated ? (
+                  <>
+                    <div className="header-account-summary">
+                      {account.photoURL ? (
+                        <img
+                          src={account.photoURL}
+                          alt={account.name || "Profile"}
+                          className="header-account-avatar-lg"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <span className="header-account-initial" aria-hidden="true">
+                          {(account.name || account.email || "A").trim().charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <div>
+                        <strong>{account.name || "Pantry Friend"}</strong>
+                        <small>{account.email || account.phone || "Signed in"}</small>
+                      </div>
+                    </div>
+                    <div className="header-account-links">
+                      <Link href="/account" onClick={() => setAccountOpen(false)}>
+                        My Account &amp; Orders
+                      </Link>
+                      <Link href="/favorites" onClick={() => setAccountOpen(false)}>
+                        Saved Favourites ({wishlistCount})
+                      </Link>
+                    </div>
+                    <button
+                      type="button"
+                      className="header-account-signout"
+                      onClick={() => {
+                        signOutAccount();
+                        setAccountOpen(false);
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <div className="header-account-guest">
+                    <strong>Welcome to Amma’s Recipes</strong>
+                    <p>Sign in to view your orders, saved favourites, and profile details.</p>
+                    <button
+                      type="button"
+                      className="header-account-signin-link"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setLoginModalOpen(true);
+                      }}
+                    >
+                      Sign in / Create account →
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           <button
             className="menu-toggle"
             type="button"
@@ -200,7 +317,28 @@ export function SiteHeader() {
           <Link href="/cart" onClick={() => setMenuOpen(false)}>
             Shopping Bag ({cartCount})
           </Link>
+          {account.isAuthenticated ? (
+            <Link href="/account" onClick={() => setMenuOpen(false)}>
+              {`Account (${account.name || "Signed in"})`}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="mobile-nav-signin"
+              onClick={() => {
+                setMenuOpen(false);
+                setLoginModalOpen(true);
+              }}
+            >
+              Sign in / Create account
+            </button>
+          )}
         </nav>
+      )}
+      {loginModalOpen && !account.isAuthenticated && (
+        <ShopProvider>
+          <LoginModal open={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
+        </ShopProvider>
       )}
     </header>
   );

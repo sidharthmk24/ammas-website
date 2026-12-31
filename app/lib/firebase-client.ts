@@ -110,6 +110,8 @@ export function formatFirebaseAuthError(err: unknown): string {
       return "Google sign-in was cancelled.";
     case "auth/operation-not-allowed":
       return "This sign-in method is not enabled yet in Firebase Console → Authentication → Sign-in method.";
+    case "auth/configuration-not-found":
+      return "Firebase Authentication is not initialized yet for this project. Enable Authentication and Email/Password sign-in in Firebase Console.";
     default:
       return err instanceof Error ? err.message : "Authentication failed. Please try again.";
   }

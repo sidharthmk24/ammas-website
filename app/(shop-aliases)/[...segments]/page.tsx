@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogPage, ProductPage } from "../../shop/components";
 import { categories, categoryBySlug, productById } from "../../shop/data";
+import { AccountPage } from "../../shop/account/account-page";
 import {
-  AccountPage,
   CartPage,
   CheckoutPage,
   EditorialPage,
@@ -58,7 +58,7 @@ async function LocalShopAliasContent({ params, searchParams }: LocalShopRoutePro
   const orderId = Array.isArray(query.order) ? query.order[0] : query.order ?? "";
 
   if (extra.length === 0) {
-    if (section === "account" || section === "profile") return <AccountPage />;
+    if (section === "account" || section === "profile") return <AccountPage defaultSection={section === "profile" ? "profile" : "orders"} />;
     if (section === "cart") return <CartPage />;
     if (section === "checkout") return <CheckoutPage />;
     if (section === "saved") return <SavedProductsPage />;

@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { SiteHeader } from "../components/site-header";
+import { CartDrawer, openCartOrNavigate } from "../components/cart-drawer";
+import { resizeProfilePhoto } from "../lib/profile-photo";
 import { SiteFooter } from "../components/site-footer";
 import {
   formatFirebaseAuthError,
@@ -11,7 +13,7 @@ import {
   signInWithGoogle,
   signUpWithEmail,
 } from "@/app/lib/firebase-client";
-import { Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { categories, formatPrice, productById, products, type PantryProduct } from "./data";
 import { useShop } from "./shop-context";
 import styles from "./shop.module.css";
@@ -146,8 +148,16 @@ function AnimatedSelect({
   );
 }
 
+const subscribeToHydration = () => () => {};
+
 export function ShopHeader({ homeHref }: { homeHref?: string }) {
-  const { itemCount, wishlist, isAuthenticated, openLoginModal, profile } = useShop();
+  const shop = useShop();
+  // The provider can restore browser data before this header's Suspense boundary hydrates.
+  const ready = useSyncExternalStore(subscribeToHydration, () => shop.hydrated, () => false);
+  const { openLoginModal, profile } = shop;
+  const itemCount = ready ? shop.itemCount : 0;
+  const wishlist = ready ? shop.wishlist : [];
+  const isAuthenticated = ready && shop.isAuthenticated;
   const router = useRouter();
   const shopHomeHref = homeHref ?? "/";
   const [query, setQuery] = useState("");
@@ -372,7 +382,11 @@ export function ShopHeader({ homeHref }: { homeHref?: string }) {
                 title={profile.name || "Your account"}
               >
                 <span className={styles.profileAvatarInitial}>
-                  {(profile.name || "A").trim().charAt(0).toUpperCase()}
+                  {profile.photoURL ? (
+                    <img src={profile.photoURL} alt={profile.name || "Account"} className={styles.profileAvatarImg} referrerPolicy="no-referrer" />
+                  ) : (
+                    (profile.name || "A").trim().charAt(0).toUpperCase()
+                  )}
                   <span className={styles.userActiveDot} aria-hidden="true" />
                 </span>
                 <span className={styles.profileBtnText}>
@@ -400,6 +414,12 @@ export function ShopHeader({ homeHref }: { homeHref?: string }) {
               className={styles.headerIcon}
               aria-label={"Shopping bag, " + itemCount + " items"}
               title="Shopping bag"
+              onClick={(e) => {
+                if (window.innerWidth >= 768) {
+                  e.preventDefault();
+                  openCartOrNavigate((href) => router.push(href));
+                }
+              }}
             >
               <ShopIcon name="bag" />
               {itemCount > 0 && <span className={`${styles.cartCount} ${cartBumping ? styles.cartCountBump : ""}`}>{itemCount}</span>}
@@ -491,35 +511,122 @@ export function ShopFooter({ homeHref }: { homeHref?: string }) {
   );
 }
 
-export function LoginModal() {
-  const { loginModalOpen, closeLoginModal, login, isAuthenticated } = useShop();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+export function LoginModal({ open, onClose }: { open?: boolean; onClose?: () => void } = {}) {
+  const { loginModalOpen, closeLoginModal, isAuthenticated } = useShop();
+  const isOpen = open !== undefined ? open : loginModalOpen;
 
-  useEffect(() => {
-    if (loginModalOpen) {
-      setError("");
-      const timer = window.setTimeout(() => inputRef.current?.focus(), 80);
-      return () => window.clearTimeout(timer);
-    }
-  }, [loginModalOpen]);
+  function handleClose() {
+    closeLoginModal();
+    onClose?.();
+  }
 
   useEffect(() => {
     function onKeyDown(e: globalThis.KeyboardEvent) {
-      if (e.key === "Escape" && loginModalOpen) {
+      if (e.key === "Escape" && isOpen) {
         closeLoginModal();
+        onClose?.();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loginModalOpen, closeLoginModal]);
+  }, [isOpen, closeLoginModal, onClose]);
 
-  if (!loginModalOpen || isAuthenticated) return null;
+  useEffect(() => {
+    if (open && isAuthenticated) {
+      onClose?.();
+    }
+  }, [open, isAuthenticated, onClose]);
+
+  if (!isOpen || isAuthenticated) return null;
+
+  return (
+    <div className={styles.loginModalOverlay} onClick={handleClose}>
+      <div
+        className={styles.loginModal}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <aside className={styles.loginModalAside}>
+          <div className={styles.loginModalAsideTop}>
+            <div className={styles.loginModalBrand}>
+              <Image
+                src="/figma/logo-black.svg"
+                alt="Amma’s Recipes"
+                width={116}
+                height={79}
+                className={styles.loginModalLogo}
+                priority
+              />
+            </div>
+            {/* <span className={styles.loginModalPill}>Small-batch &bull; 100% Natural</span> */}
+          </div>
+
+          <div className={styles.loginModalAsideCopy}>
+            {/* <span className={styles.loginModalEyebrow}>From our kitchen to yours</span> */}
+            <h3>Traditional taste, made with love.</h3>
+            <p>
+              Hand-roasted spice &amp; chutney powders crafted from cherished family recipes.
+            </p>
+            <ul className={styles.loginModalPerks}>
+              <li>Save your pantry favourites</li>
+              <li>Track orders &amp; refill reminders</li>
+              <li>Faster one-tap checkout</li>
+            </ul>
+          </div>
+
+          <div className={styles.loginModalAsideFoot}>
+            <span>No artificial colours or preservatives</span>
+          </div>
+        </aside>
+
+        <div className={styles.loginModalBody}>
+          <button
+            className={styles.loginModalClose}
+            type="button"
+            onClick={handleClose}
+            aria-label="Close sign in dialog"
+          >
+            ✕
+          </button>
+
+          <EmailAuthForm />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function EmailAuthForm({ page = false }: { page?: boolean }) {
+  const { login } = useShop();
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [photoURL, setPhotoURL] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (page) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 80);
+    return () => window.clearTimeout(timer);
+  }, [page]);
+
+  async function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const resized = await resizeProfilePhoto(file);
+      setPhotoURL(resized);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load photo.");
+    }
+  }
 
   async function handleEmailAuth(e: FormEvent) {
     e.preventDefault();
@@ -537,6 +644,7 @@ export function LoginModal() {
       login({
         identifier: user.email || email,
         name: user.displayName || name || undefined,
+        photoURL: photoURL || user.photoURL || undefined,
       });
     } catch (err) {
       setError(formatFirebaseAuthError(err));
@@ -562,84 +670,147 @@ export function LoginModal() {
   }
 
   return (
-    <div className={styles.loginModalOverlay} onClick={closeLoginModal}>
-      <div
-        className={styles.loginModal}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="login-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          className={styles.loginModalClose}
-          type="button"
-          onClick={closeLoginModal}
-          aria-label="Close sign in dialog"
-        >
-          ✕
-        </button>
-
+    <>
+      {page ? (
+        <header>
+          <h1>{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
+          <p>{mode === "signin" ? "Sign in to track your orders and revisit your favourites." : "Save your favourite spices and keep track of your orders."}</p>
+        </header>
+      ) : (
         <div className={styles.loginModalHeader}>
           <h2 id="login-modal-title">
-            {mode === "signin" ? "Sign in to continue" : "Create your account"}
+            {mode === "signin" ? "Welcome back" : "Create your account"}
           </h2>
           <p>
-            Sign in to save favourites and add items to your bag.
+            {mode === "signin"
+              ? "Sign in to access your saved favourites, bag, and orders."
+              : "Set up your pantry profile in a few seconds."}
           </p>
         </div>
+      )}
 
-        <div className={styles.loginModalForm}>
-          {/* <button
+      {!page && (
+        <div className={styles.loginModeTabs} role="tablist" aria-label="Authentication mode">
+          <button
             type="button"
-            className={styles.googleAuthBtn}
-            onClick={handleGoogleAuth}
-            disabled={loading}
+            role="tab"
+            aria-selected={mode === "signin"}
+            className={`${styles.loginModeTab} ${mode === "signin" ? styles.loginModeTabActive : ""}`}
+            onClick={() => {
+              setMode("signin");
+              setPassword("");
+              setError("");
+            }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z" />
-              <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.9-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z" />
-              <path fill="#FBBC05" d="M5.2 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z" />
-              <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c.9-2.9 3.6-5 6.8-5z" />
-            </svg>
-            <span>Continue with Google</span>
-          </button> */}
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "signup"}
+            className={`${styles.loginModeTab} ${mode === "signup" ? styles.loginModeTabActive : ""}`}
+            onClick={() => {
+              setMode("signup");
+              setPassword("");
+              setError("");
+            }}
+          >
+            Create account
+          </button>
+        </div>
+      )}
 
-          {/* <div className={styles.authDivider}><span>or with email</span></div> */}
+      <div className={styles.loginModalForm}>
+        {/* <button
+          type="button"
+          className={styles.googleAuthBtn}
+          onClick={handleGoogleAuth}
+          disabled={loading}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z" />
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.9-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z" />
+            <path fill="#FBBC05" d="M5.2 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z" />
+            <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c.9-2.9 3.6-5 6.8-5z" />
+          </svg>
+          <span>Continue with Google</span>
+        </button> */}
 
-          <form className={styles.loginModalForm} onSubmit={handleEmailAuth}>
-            {mode === "signup" && (
+        {/* <div className={styles.authDivider}><span>or with email</span></div> */}
+
+        <form className={styles.loginModalForm} onSubmit={handleEmailAuth}>
+          {mode === "signup" && (
+            <>
+              <div className={styles.loginPhotoRow}>
+                <div className={styles.loginPhotoPreview}>
+                  {photoURL ? (
+                    <img src={photoURL} alt="Profile preview" />
+                  ) : (
+                    <span>{(name || email || "A").trim().charAt(0).toUpperCase()}</span>
+                  )}
+                </div>
+                <div className={styles.loginPhotoActions}>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoPick}
+                    hidden
+                  />
+                  <button
+                    type="button"
+                    className={styles.loginPhotoBtn}
+                    onClick={() => photoInputRef.current?.click()}
+                  >
+                    {photoURL ? "Change photo" : "Add profile photo"}
+                  </button>
+                  {photoURL ? (
+                    <button
+                      type="button"
+                      className={styles.loginPhotoRemove}
+                      onClick={() => setPhotoURL("")}
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <small>Optional</small>
+                  )}
+                </div>
+              </div>
               <label className={styles.loginLabel}>
                 <span>Your name</span>
                 <input
                   type="text"
                   autoComplete="name"
-                  placeholder="How shall Amma call you?"
+                  placeholder="Full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
-            )}
+            </>
+          )}
 
-            <label className={styles.loginLabel}>
-              <span>Email address</span>
-              <input
-                ref={inputRef}
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setError("");
-                }}
-                required
-              />
-            </label>
+          <label className={styles.loginLabel}>
+            <span>Email address</span>
+            <input
+              ref={inputRef}
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError("");
+              }}
+              required
+            />
+          </label>
 
-            <label className={styles.loginLabel}>
-              <span>Password</span>
+          <label className={styles.loginLabel}>
+            <span>Password</span>
+            <div className={styles.loginPasswordWrap}>
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 placeholder={mode === "signup" ? "At least 6 characters" : "Enter your password"}
                 value={password}
@@ -649,41 +820,48 @@ export function LoginModal() {
                 }}
                 required
               />
-            </label>
+              <button
+                type="button"
+                className={styles.loginPasswordToggle}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </label>
 
-            {error && <p className={styles.loginError} role="alert">{error}</p>}
+          {error && <p className={styles.loginError} role="alert">{error}</p>}
 
-            <button
-              type="submit"
-              className={styles.buttonPrimary}
-              disabled={loading}
-              style={{ width: "100%", justifyContent: "center", marginTop: "10px" }}
-            >
-              {loading
-                ? "Please wait..."
-                : mode === "signin"
-                ? "Sign in with Email"
-                : "Create Account"} <ShopIcon name="arrow" />
-            </button>
+          <button
+            type="submit"
+            className={`${styles.buttonPrimary} ${styles.loginSubmitBtn}`}
+            disabled={loading}
+          >
+            {loading
+              ? "Please wait..."
+              : mode === "signin"
+              ? page ? "Sign in" : "Sign in with Email"
+              : "Create Account"} <ShopIcon name="arrow" />
+          </button>
 
-            <button
-              type="button"
-              className={styles.loginBackLink}
-              onClick={() => {
-                setMode(mode === "signin" ? "signup" : "signin");
-                setError("");
-              }}
-            >
-              {mode === "signin"
-                ? "Create an account"
-                : "Already have an account? Sign in"}
-            </button>
-
-         
-          </form>
-        </div>
+          <button
+            type="button"
+            disabled={loading}
+            className={styles.loginBackLink}
+            onClick={() => {
+              setMode(mode === "signin" ? "signup" : "signin");
+              setPassword("");
+              setError("");
+            }}
+          >
+            {mode === "signin"
+              ? <>New to Amma’s? <span>Create an account</span></>
+              : <>Already have an account? <span>Sign in</span></>}
+          </button>
+        </form>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -703,9 +881,8 @@ function ChromeHeader({ homeHref }: { homeHref?: string }) {
   return isMainSiteChrome(pathname) ? <SiteHeader /> : <ShopHeader homeHref={homeHref} />;
 }
 
-function ChromeFooter({ homeHref }: { homeHref?: string }) {
-  const pathname = usePathname();
-  return isMainSiteChrome(pathname) ? <SiteFooter /> : <ShopFooter homeHref={homeHref} />;
+function ChromeFooter() {
+  return <SiteFooter />;
 }
 
 export function ShopChrome({ children, homeHref }: { children: ReactNode; homeHref?: string }) {
@@ -715,9 +892,8 @@ export function ShopChrome({ children, homeHref }: { children: ReactNode; homeHr
         <ChromeHeader homeHref={homeHref} />
       </Suspense>
       <main className={styles.shopMain}>{children}</main>
-      <Suspense fallback={<ShopFooter homeHref={homeHref} />}>
-        <ChromeFooter homeHref={homeHref} />
-      </Suspense>
+      <ChromeFooter />
+      <CartDrawer />
       <LoginModal />
     </div>
   );
@@ -738,13 +914,21 @@ export function Breadcrumbs({ items }: { items: { label: string; href?: string }
 }
 
 export function ProductCard({ product, compact = false }: { product: PantryProduct; compact?: boolean }) {
-  const { items, addToCart, wishlist, toggleWishlist } = useShop();
+  const { items, addToCart, wishlist, toggleWishlist, getProductRating } = useShop();
+  const rating = getProductRating(product.name);
   const router = useRouter();
   const firstPack = product.packSizes[1] ?? product.packSizes[0];
   const isSaved = wishlist.includes(product.id);
   const isInCart = items.some((item) => item.productId === product.id && item.packSize === firstPack.label);
-  const [isHovered, setIsHovered] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [addPhase, setAddPhase] = useState<"idle" | "adding" | "just-added">("idle");
+  const addTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      addTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
 
   const photos = useMemo(
     () =>
@@ -760,62 +944,104 @@ export function ProductCard({ product, compact = false }: { product: PantryProdu
     [product.image, product.images, product.secondaryImage]
   );
 
-  useEffect(() => {
-    if (!isHovered || photos.length <= 1) {
-      setActiveIndex(0);
-      return;
-    }
+  function prevSlide(e: React.MouseEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.detail > 0) e.currentTarget.blur();
+    setActiveIndex((prev) => (prev - 1 + photos.length) % photos.length);
+  }
 
-    setActiveIndex(1);
-    const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % photos.length);
-    }, 3000);
+  function nextSlide(e: React.MouseEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.detail > 0) e.currentTarget.blur();
+    setActiveIndex((prev) => (prev + 1) % photos.length);
+  }
 
-    return () => window.clearInterval(timer);
-  }, [isHovered, photos.length]);
-
-  function handleAdd() {
+  function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.detail > 0) e.currentTarget.blur();
+    if (addPhase !== "idle") return;
     if (isInCart) {
-      router.push("/checkout");
+      openCartOrNavigate((href) => router.push(href));
       return;
     }
-    addToCart(product.id, firstPack.label);
+    setAddPhase("adding");
+    const addTimer = window.setTimeout(() => {
+      addToCart(product.id, firstPack.label);
+      setAddPhase("just-added");
+      const settleTimer = window.setTimeout(() => {
+        setAddPhase("idle");
+      }, 900);
+      addTimersRef.current.push(settleTimer);
+    }, 450);
+    addTimersRef.current.push(addTimer);
   }
 
   return (
     <article
       className={`${styles.productCard} ${photos.length > 1 ? styles.productCardHasCarousel : ""} ${compact ? styles.productCardCompact : ""}`}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setIsHovered(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setIsHovered(false);
-        }
-      }}
+      onClick={() => router.push("/products/" + product.id)}
     >
       <div className={styles.productCardImage}>
         <Link href={"/products/" + product.id} aria-label={"View " + product.name}>
-          {photos.map((src, idx) => (
-            <Image
-              key={src + idx}
-              src={src}
-              alt={idx === 0 ? product.imageAlt : `${product.name} view ${idx + 1}`}
-              fill
-              sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 270px"
-              className={`${styles.productImgSlide} ${idx === activeIndex ? styles.productImgActive : ""}`}
-            />
-          ))}
-        </Link>
-        {photos.length > 1 && isHovered && (
-          <div className={styles.carouselDots} aria-hidden="true">
-            {photos.map((_, idx) => (
-              <span
-                key={idx}
-                className={`${styles.carouselDot} ${idx === activeIndex ? styles.carouselDotActive : ""}`}
-              />
+          <div
+            className={styles.productCarouselTrack}
+            style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+          >
+            {photos.map((src, idx) => (
+              <div key={src + idx} className={styles.productCarouselSlide}>
+                <Image
+                  src={src}
+                  alt={idx === 0 ? product.imageAlt : `${product.name} view ${idx + 1}`}
+                  fill
+                  sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 270px"
+                  className={styles.productImgSlide}
+                />
+              </div>
             ))}
           </div>
+        </Link>
+        {photos.length > 1 && (
+          <>
+            <button
+              type="button"
+              className={`${styles.productCarouselArrow} ${styles.productCarouselPrev}`}
+              onClick={prevSlide}
+              aria-label={`Previous image for ${product.name}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`${styles.productCarouselArrow} ${styles.productCarouselNext}`}
+              onClick={nextSlide}
+              aria-label={`Next image for ${product.name}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <div className={styles.carouselDots} aria-hidden="true">
+              {photos.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  tabIndex={-1}
+                  className={`${styles.carouselDot} ${idx === activeIndex ? styles.carouselDotActive : ""}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.detail > 0) e.currentTarget.blur();
+                    setActiveIndex(idx);
+                  }}
+                />
+              ))}
+            </div>
+          </>
         )}
         <span className={styles.pouchStamp} aria-hidden="true">
           <svg width="56" height="56" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -826,7 +1052,12 @@ export function ProductCard({ product, compact = false }: { product: PantryProdu
         <button
           className={styles.wishButton + (isSaved ? " " + styles.wishButtonSaved : "")}
           type="button"
-          onClick={() => toggleWishlist(product.id)}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.detail > 0) e.currentTarget.blur();
+            toggleWishlist(product.id);
+          }}
           aria-label={(isSaved ? "Remove " : "Save ") + product.name + (isSaved ? " from saved favourites" : " to saved favourites")}
           aria-pressed={isSaved}
         >
@@ -843,14 +1074,39 @@ export function ProductCard({ product, compact = false }: { product: PantryProdu
           </span>
         </div>
         <span className={styles.productCardSize}>{firstPack.label}</span>
+        <div className={styles.productCardRating} aria-label={rating.count > 0 ? `Rated ${rating.average.toFixed(1)} out of 5 from ${rating.count} reviews` : "No reviews yet"}>
+          <span className={styles.productCardStars} aria-hidden="true">
+            {rating.count > 0 ? "★" : "☆"}
+          </span>
+          <span>
+            {rating.count > 0
+              ? `${rating.average.toFixed(1)} (${rating.count})`
+              : "No reviews"}
+          </span>
+        </div>
         <span className={styles.productCardPrice}>{formatPrice(firstPack.price)}</span>
         <button
-          className={`${styles.pantryAddBtn} ${isInCart ? styles.pantryAddBtnAdded : ""}`}
+          className={`${styles.pantryAddBtn} ${isInCart ? styles.pantryAddBtnAdded : ""} ${addPhase === "adding" ? styles.pantryAddBtnAdding : ""} ${addPhase === "just-added" ? styles.pantryAddBtnJustAdded : ""}`}
           type="button"
           onClick={handleAdd}
-          aria-label={isInCart ? `Buy ${product.name} now` : `Add ${product.name} to bag`}
+          disabled={addPhase === "adding"}
+          aria-busy={addPhase === "adding"}
+          aria-label={isInCart ? `Go to cart for ${product.name}` : `Add ${product.name} to bag`}
         >
-          {isInCart ? "Buy now →" : "Add to cart"}
+          {addPhase === "adding" ? (
+            <span className={styles.btnAddContent}>
+              <span className={styles.btnSpinner} aria-hidden="true" />
+              Adding…
+            </span>
+          ) : addPhase === "just-added" ? (
+            <span className={`${styles.btnAddContent} ${styles.btnCheckPop}`}>
+              <span aria-hidden="true">✓</span> Added
+            </span>
+          ) : isInCart ? (
+            "Go to cart →"
+          ) : (
+            "Add to cart"
+          )}
         </button>
       </div>
     </article>
@@ -945,7 +1201,7 @@ export function ShopHomePage() {
 }
 
 export function CatalogPage({ slug, query = "" }: { slug: string; query?: string }) {
-  const { servicePin, saveServicePin, products: liveProducts } = useShop();
+  const { products: liveProducts } = useShop();
   const [liveQuery, setLiveQuery] = useState(query);
   const [sort, setSort] = useState("featured");
 
@@ -966,10 +1222,9 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
   const [activeCategory, setActiveCategory] = useState("All");
   const [priceBand, setPriceBand] = useState("any");
   const [packFilters, setPackFilters] = useState<string[]>([]);
-  const [originFilters, setOriginFilters] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const collection = categories.find((item) => item.slug === slug) ?? categories[0];
-  const hasActiveFilters = activeCategory !== "All" || priceBand !== "any" || packFilters.length > 0 || originFilters.length > 0;
+  const hasActiveFilters = activeCategory !== "All" || priceBand !== "any" || packFilters.length > 0;
 
   function toggleValue(list: string[], value: string, setter: (next: string[]) => void) {
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
@@ -979,7 +1234,6 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
     setActiveCategory("All");
     setPriceBand("any");
     setPackFilters([]);
-    setOriginFilters([]);
     setSort("featured");
   }
 
@@ -994,19 +1248,14 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
         || (priceBand === "100-149" && product.price >= 100 && product.price < 150)
         || (priceBand === "150-plus" && product.price >= 150);
       const matchesPack = packFilters.length === 0 || packFilters.some((label) => product.packSizes.some((pack) => pack.label === label));
-      const matchesOrigin = originFilters.length === 0 || originFilters.some((origin) =>
-        (origin === "coastal" && product.origin.toLowerCase().includes("coastal karnataka"))
-        || (origin === "everyday" && product.origin.toLowerCase().includes("everyday home"))
-      );
-      return matchesCollection && matchesCategory && matchesQuery && matchesPrice && matchesPack && matchesOrigin;
+      return matchesCollection && matchesCategory && matchesQuery && matchesPrice && matchesPack;
     });
     if (sort === "price-low") return selected.sort((a, b) => a.price - b.price);
     if (sort === "price-high") return selected.sort((a, b) => b.price - a.price);
     return selected;
-  }, [slug, collection.name, activeCategory, priceBand, packFilters, originFilters, liveQuery, sort, liveProducts]);
+  }, [slug, collection.name, activeCategory, priceBand, packFilters, liveQuery, sort, liveProducts]);
   const heading = liveQuery ? "A few good things for “" + liveQuery + "”" : collection.name;
   const priceLabels: Record<string, string> = { "under-100": "Under ₹100", "100-149": "₹100–₹149", "150-plus": "₹150 & above" };
-  const originLabels: Record<string, string> = { coastal: "Coastal Karnataka", everyday: "Everyday kitchen" };
 
   return (
     <div className={styles.catalogPage}>
@@ -1058,11 +1307,6 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
                     <span>×</span> {pack}
                   </button>
                 ))}
-                {originFilters.map((origin) => (
-                  <button key={origin} type="button" onClick={() => toggleValue(originFilters, origin, setOriginFilters)}>
-                    <span>×</span> {originLabels[origin]}
-                  </button>
-                ))}
               </div>
             )}
 
@@ -1077,7 +1321,7 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
                   All pantry favourites
                 </button>
                 <div className={styles.filterCategoryChildren}>
-                  {categories.slice(1).map((category) => (
+                  {categories.slice(1).filter((category) => category.name !== "Kitchen Staples").map((category) => (
                     <button
                       className={activeCategory === category.name ? styles.filterCategoryActive : ""}
                       type="button"
@@ -1129,41 +1373,6 @@ export function CatalogPage({ slug, query = "" }: { slug: string; query?: string
                 ))}
               </div>
             </details>
-
-            <details className={styles.filterGroup} open>
-              <summary>FROM THE KITCHEN</summary>
-              <div className={styles.filterCheckList}>
-                {[
-                  { value: "coastal", label: "Coastal Karnataka" },
-                  { value: "everyday", label: "Everyday kitchen" },
-                ].map((origin) => (
-                  <label key={origin.value} className={styles.filterCheckItem}>
-                    <input
-                      type="checkbox"
-                      checked={originFilters.includes(origin.value)}
-                      onChange={() => toggleValue(originFilters, origin.value, setOriginFilters)}
-                    />
-                    <span>{origin.label}</span>
-                  </label>
-                ))}
-              </div>
-            </details>
-
-            <details className={styles.filterGroup} open>
-              <summary>DELIVERY PIN</summary>
-              <div className={styles.filterPinWrap}>
-                <input
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="Enter 6-digit PIN"
-                  aria-label="Delivery PIN"
-                  value={servicePin}
-                  onChange={(event) => saveServicePin(event.target.value.replace(/\D/g, ""))}
-                />
-              </div>
-            </details>
-
-            <div className={styles.filterNote}><span>From the coast</span><p>Family recipes and familiar flavours from Karnataka.</p></div>
           </aside>
           <div className={styles.catalogResults}>
             {visibleProducts.length > 0 ? (
@@ -1290,7 +1499,7 @@ function CompareDropdown({
 }
 
 export function ProductPage({ productId }: { productId: string }) {
-  const { addToCart, wishlist, toggleWishlist, servicePin, saveServicePin, getProduct, products: liveProducts } = useShop();
+  const { items, addToCart, wishlist, toggleWishlist, servicePin, saveServicePin, getProduct, products: liveProducts } = useShop();
   const product = getProduct(productId);
   const router = useRouter();
   const [packSize, setPackSize] = useState(product?.packSizes[1].label ?? "500 g");
@@ -1301,11 +1510,20 @@ export function ProductPage({ productId }: { productId: string }) {
   const [guideStep, setGuideStep] = useState(0);
   const [originOpen, setOriginOpen] = useState(false);
   const [added, setAdded] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
   const [animatingAdd, setAnimatingAdd] = useState(false);
-  const otherProducts = liveProducts.filter((item) => item.id !== productId);
-  const initialRelated = product ? liveProducts.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)) : [];
-  const [compareTwoId, setCompareTwoId] = useState(initialRelated[0]?.id ?? otherProducts[0]?.id ?? productId);
-  const [compareThreeId, setCompareThreeId] = useState(initialRelated[1]?.id ?? otherProducts[1]?.id ?? otherProducts[0]?.id ?? productId);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
+  const [detectedPlace, setDetectedPlace] = useState("");
+  const [productReviews, setProductReviews] = useState<Array<{
+    id: string;
+    author_name: string;
+    location?: string;
+    rating: number;
+    quote: string;
+    created_at?: string;
+  }>>([]);
+  const [reviewsLoaded, setReviewsLoaded] = useState(false);
 
   const guideSteps = product ? [
     { title: "Gather your favourites", copy: `Set out ${product.shortName.toLowerCase()} and the ingredients for the dish you love.` },
@@ -1319,20 +1537,147 @@ export function ProductPage({ productId }: { productId: string }) {
     return () => window.clearInterval(interval);
   }, [guideOpen, guidePlaying, guideSteps.length, product]);
 
+  useEffect(() => {
+    if (!product) return;
+    let cancelled = false;
+    setReviewsLoaded(false);
+    fetch(`/api/reviews?product=${encodeURIComponent(product.name)}`)
+      .then((r) => (r.ok ? r.json() : { reviews: [] }))
+      .then((data: { reviews?: typeof productReviews }) => {
+        if (!cancelled && Array.isArray(data.reviews)) {
+          setProductReviews(data.reviews);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setReviewsLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [product]);
+
   if (!product) return null;
   const selectedPack = product.packSizes.find((pack) => pack.label === packSize) ?? product.packSizes[1];
+  const isProductInCart = items.some((item) => item.productId === productId && item.packSize === selectedPack.label);
+  const reviewCount = productReviews.length;
+  const averageRating = reviewCount > 0
+    ? Number((productReviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / reviewCount).toFixed(1))
+    : 0;
+  const filledStars = Math.round(averageRating);
+  const starDisplay = reviewCount > 0
+    ? "★".repeat(filledStars) + "☆".repeat(Math.max(0, 5 - filledStars))
+    : "☆☆☆☆☆";
+
+  const deliveryEstimate = useMemo(() => {
+    if (!/^[1-9]\d{5}$/.test(servicePin)) return null;
+    const prefix3 = servicePin.slice(0, 3);
+    const prefix2 = Number(servicePin.slice(0, 2));
+    let minDays = 4;
+    let maxDays = 6;
+    if (prefix3 === "574" || prefix3 === "575") {
+      minDays = 1;
+      maxDays = 2;
+    } else if (prefix2 >= 56 && prefix2 <= 59) {
+      minDays = 2;
+      maxDays = 3;
+    } else if (prefix2 >= 60 && prefix2 <= 69) {
+      minDays = 2;
+      maxDays = 4;
+    } else if ((prefix2 >= 40 && prefix2 <= 44) || (prefix2 >= 50 && prefix2 <= 53)) {
+      minDays = 3;
+      maxDays = 5;
+    }
+
+    const addBusinessDays = (start: Date, count: number) => {
+      const d = new Date(start);
+      let remaining = count;
+      while (remaining > 0) {
+        d.setDate(d.getDate() + 1);
+        if (d.getDay() !== 0 && d.getDay() !== 6) remaining--;
+      }
+      return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    };
+
+    const now = new Date();
+    const earliest = addBusinessDays(now, minDays);
+    const latest = addBusinessDays(now, maxDays);
+    return {
+      window: `${minDays}–${maxDays} business days`,
+      dateRange: `${earliest} – ${latest}`,
+    };
+  }, [servicePin]);
+
+  function detectCurrentLocation() {
+    if (locating) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationError("Geolocation is not supported in this browser.");
+      return;
+    }
+    setLocating(true);
+    setLocationError("");
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&addressdetails=1`
+          );
+          if (!res.ok) throw new Error("Reverse geocode failed");
+          const data = (await res.json()) as {
+            address?: {
+              postcode?: string;
+              city?: string;
+              town?: string;
+              village?: string;
+              state_district?: string;
+              state?: string;
+            };
+          };
+          const rawPostcode = data.address?.postcode?.replace(/\D/g, "").slice(0, 6) ?? "";
+          const place =
+            data.address?.city ||
+            data.address?.town ||
+            data.address?.village ||
+            data.address?.state_district ||
+            data.address?.state ||
+            "";
+          if (/^[1-9]\d{5}$/.test(rawPostcode)) {
+            saveServicePin(rawPostcode);
+            setDetectedPlace(place);
+          } else {
+            setLocationError("Couldn’t find a 6-digit PIN for your location. Please enter it manually.");
+          }
+        } catch {
+          setLocationError("Unable to fetch address details. Please enter your 6-digit PIN.");
+        } finally {
+          setLocating(false);
+        }
+      },
+      (err) => {
+        setLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationError("Location access denied. Please allow location or enter your 6-digit PIN.");
+        } else {
+          setLocationError("Unable to detect your location. Please enter your 6-digit PIN.");
+        }
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  }
   const related = liveProducts.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)).slice(0, 3);
-  const compareTwo = getProduct(compareTwoId) ?? product;
-  const compareThree = getProduct(compareThreeId) ?? product;
-  const compareColumns = [product, compareTwo, compareThree];
-  const packLabels = ["250 g", "500 g", "1 kg"];
 
   function addAndShowBag(goToCart: boolean) {
-    addToCart(productId, selectedPack.label, quantity);
-    setAdded(true);
-    setAnimatingAdd(true);
-    window.setTimeout(() => setAnimatingAdd(false), 1200);
-    if (goToCart) router.push("/cart");
+    if (isAdding) return;
+    setIsAdding(true);
+    window.setTimeout(() => {
+      addToCart(productId, selectedPack.label, quantity);
+      setIsAdding(false);
+      setAdded(true);
+      setAnimatingAdd(true);
+      window.setTimeout(() => setAnimatingAdd(false), 1200);
+      if (goToCart) router.push("/cart");
+    }, 450);
   }
 
   return (
@@ -1370,14 +1715,32 @@ export function ProductPage({ productId }: { productId: string }) {
           </div>
           <div className={styles.productCopy}>
             <span className={styles.eyebrow}>{product.category}</span>
-            <h1>{product.name}</h1>
+            <div className={styles.productTitleRow}>
+              <h1>{product.name}</h1>
+              <button
+                className={`${styles.productSaveButton} ${wishlist.includes(product.id) ? styles.productSaveButtonSaved : ""}`}
+                type="button"
+                aria-label={wishlist.includes(product.id) ? "Remove from favourites" : "Save to favourites"}
+                title={wishlist.includes(product.id) ? "Saved to favourites" : "Save to favourites"}
+                aria-pressed={wishlist.includes(product.id)}
+                onClick={() => toggleWishlist(product.id)}
+              >
+                <ShopIcon name="heart" />
+              </button>
+            </div>
             <p className={styles.productDescription}>{product.description}</p>
-            <div className={styles.reviewLine}><span aria-hidden="true">★★★★★</span><span>Made with care, loved at home</span></div>
+            <div className={styles.reviewLine}>
+              <span aria-hidden="true">{starDisplay}</span>
+              <span>
+                {!reviewsLoaded
+                  ? "Loading reviews…"
+                  : reviewCount > 0
+                    ? `${averageRating.toFixed(1)} · ${reviewCount} ${reviewCount === 1 ? "review" : "reviews"}`
+                    : "No reviews yet"}
+              </span>
+            </div>
             <div className={styles.detailPrice}>{formatPrice(selectedPack.price)} <span> / {selectedPack.label}</span></div>
             <p className={styles.taxNote}>Inclusive of all taxes</p>
-            <button className={`${styles.productSaveButton} ${wishlist.includes(product.id) ? styles.productSaveButtonSaved : ""}`} type="button" aria-pressed={wishlist.includes(product.id)} onClick={() => toggleWishlist(product.id)}>
-              <ShopIcon name="heart" /> {wishlist.includes(product.id) ? "Saved to favourites" : "Save for later"}
-            </button>
             <div className={styles.packSelector}>
               <span>Choose your pack</span>
               <div>{product.packSizes.map((pack) => <button className={packSize === pack.label ? styles.packSelected : ""} key={pack.label} type="button" onClick={() => { setPackSize(pack.label); setAdded(false); }}><strong>{pack.label}</strong><small>{formatPrice(pack.price)}</small></button>)}</div>
@@ -1390,31 +1753,46 @@ export function ProductPage({ productId }: { productId: string }) {
                   <ShopIcon name="pin" />
                   <div className={styles.deliveryRowBody}>
                     <div className={styles.deliveryPinLine}>
-                      <span>{servicePin.length === 6 ? `Delivering to ${servicePin}` : "Check delivery location"}</span>
-                      <input
-                        className={styles.deliveryPinInput}
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="Enter 6-digit PIN"
-                        aria-label="Enter 6-digit delivery PIN code"
-                        value={servicePin}
-                        onChange={(event) => saveServicePin(event.target.value.replace(/\D/g, ""))}
-                      />
+                      <span>
+                        {servicePin.length === 6
+                          ? `Delivering to ${detectedPlace ? `${detectedPlace} (${servicePin})` : servicePin}`
+                          : "Check delivery location"}
+                      </span>
+                      <div className={styles.deliveryPinActions}>
+                        <input
+                          className={styles.deliveryPinInput}
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="Enter 6-digit PIN"
+                          aria-label="Enter 6-digit delivery PIN code"
+                          value={servicePin}
+                          onChange={(event) => {
+                            setDetectedPlace("");
+                            setLocationError("");
+                            saveServicePin(event.target.value.replace(/\D/g, ""));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className={styles.deliveryLocateBtn}
+                          onClick={detectCurrentLocation}
+                          disabled={locating}
+                        >
+                          {locating ? "Detecting…" : "Use current location"}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <div className={styles.deliveryRow}>
-                  <ShopIcon name="bag" />
-                  <div className={styles.deliveryRowBody}>
-                    <strong>Estimated delivery in 2–4 business days</strong>
-                    <small>Freshly packed to order; dispatch within 24 hours</small>
-                  </div>
-                </div>
-                <div className={styles.deliveryRow}>
-                  <ShopIcon name="check" />
-                  <div className={styles.deliveryRowBody}>
-                    <strong>Fulfilled by Amma’s Recipes Kitchen</strong>
-                    <small>Vagmi Creations, Mangalore • Small-batch direct dispatch</small>
+                    {locationError ? (
+                      <p className={styles.deliveryErrorLine} role="alert">{locationError}</p>
+                    ) : deliveryEstimate ? (
+                      <p className={styles.deliveryEstimateLine} role="status">
+                        Estimated delivery in <strong>{deliveryEstimate.window}</strong> ({deliveryEstimate.dateRange})
+                      </p>
+                    ) : (
+                      <p className={styles.deliveryHintLine}>
+                        Enter your 6-digit PIN or use your current location to see the estimated delivery time.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1451,10 +1829,24 @@ export function ProductPage({ productId }: { productId: string }) {
 
             <ProductAccordionItem
               title="Ratings and reviews"
-              subtitle="4.9 ★ based on family kitchen reviews"
+              subtitle={
+                reviewCount > 0
+                  ? `${averageRating.toFixed(1)} ★ based on ${reviewCount} ${reviewCount === 1 ? "review" : "reviews"}`
+                  : "No customer reviews yet"
+              }
             >
-              <p><strong>4.9 / 5 ★</strong> - Loved by home cooks for its authentic aroma, clean ingredients, and consistent small-batch roast.</p>
-              <p>“Tastes just like homemade - fresh aroma the moment you open the pack.”</p>
+              {reviewCount > 0 ? (
+                <>
+                  <p><strong>{averageRating.toFixed(1)} / 5 ★</strong> — {reviewCount} verified {reviewCount === 1 ? "review" : "reviews"} for {product.name}.</p>
+                  {productReviews.map((rev) => (
+                    <p key={rev.id}>
+                      “{rev.quote}” — <strong>{rev.author_name}</strong>{rev.location ? `, ${rev.location}` : ""} ({rev.rating} ★)
+                    </p>
+                  ))}
+                </>
+              ) : (
+                <p>No reviews for {product.name} yet. Order and share your experience from your account.</p>
+              )}
             </ProductAccordionItem>
 
             <ProductAccordionItem
@@ -1471,23 +1863,54 @@ export function ProductPage({ productId }: { productId: string }) {
                   <span aria-live="polite">{quantity}</span>
                   <button type="button" onClick={() => setQuantity((value) => Math.min(10, value + 1))} aria-label="Increase quantity">+</button>
                 </div>
-                {added ? (
+                {added || isProductInCart ? (
                   <button
-                    className={`${styles.buttonPrimary} ${animatingAdd ? styles.buttonAdded : ""}`}
+                    className={`${styles.buttonOutline} ${animatingAdd ? styles.buttonAdded : ""}`}
                     type="button"
-                    onClick={() => router.push("/checkout")}
+                    onClick={() => openCartOrNavigate((href) => router.push(href))}
                   >
-                    Buy now <ShopIcon name="arrow" />
+                    {animatingAdd ? (
+                      <span className={`${styles.btnAddContent} ${styles.btnCheckPop}`}>
+                        <span aria-hidden="true">✓</span> Added
+                      </span>
+                    ) : (
+                      <>
+                        Go to cart <ShopIcon name="arrow" />
+                      </>
+                    )}
                   </button>
                 ) : (
                   <button
-                    className={styles.buttonPrimary}
+                    className={styles.buttonOutline}
                     type="button"
+                    disabled={isAdding}
+                    aria-busy={isAdding}
                     onClick={() => addAndShowBag(false)}
                   >
-                    Add to bag <ShopIcon name="bag" />
+                    {isAdding ? (
+                      <span className={styles.btnAddContent}>
+                        <span className={styles.btnSpinner} aria-hidden="true" />
+                        Adding…
+                      </span>
+                    ) : (
+                      <>
+                        Add to cart <ShopIcon name="bag" />
+                      </>
+                    )}
                   </button>
                 )}
+                <button
+                  className={styles.buttonPrimary}
+                  type="button"
+                  onClick={() => {
+                    if (!isProductInCart) {
+                      addToCart(productId, selectedPack.label, quantity);
+                    }
+                    router.push("/checkout");
+                  }}
+                >
+                  Buy now <ShopIcon name="arrow" />
+                </button>
               </div>
               {added && <p className={styles.successLine} role="status"><ShopIcon name="check" /> Added to your bag. <Link href="/cart">View bag</Link></p>}
             </div>
@@ -1528,81 +1951,6 @@ export function ProductPage({ productId }: { productId: string }) {
           </div>
         </section> */}
 
-        {liveProducts.length > 1 && <section className={styles.productCompare} aria-label="Compare pantry favourites">
-          <h2>A quick pantry comparison</h2>
-          <div className={styles.compareScroll} role="region" aria-label="Product and pack size comparison" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Pantry favourite</th>
-                  <th scope="col" className={styles.compareCurrentCol}>
-                    <span className={styles.compareTag}>Current product</span>
-                    <strong className={styles.compareCurrentName}>{product.name}</strong>
-                  </th>
-                  <th scope="col">
-                    <div className={styles.compareSelectLabel}>
-                      <span className={styles.compareTag}>Compare with</span>
-                      <CompareDropdown
-                        value={compareTwo.id}
-                        options={liveProducts}
-                        onChange={setCompareTwoId}
-                        ariaLabel="Select second product to compare"
-                      />
-                    </div>
-                  </th>
-                  <th scope="col">
-                    <div className={styles.compareSelectLabel}>
-                      <span className={styles.compareTag}>Compare with</span>
-                      <CompareDropdown
-                        value={compareThree.id}
-                        options={liveProducts}
-                        onChange={setCompareThreeId}
-                        ariaLabel="Select third product to compare"
-                      />
-                    </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Category</th>
-                  {compareColumns.map((entry, idx) => (
-                    <td key={`cat-${idx}-${entry.id}`} className={idx === 0 ? styles.compareCurrentCol : ""}>
-                      <Link href={`/products/${entry.id}`}>{entry.category}</Link>
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <th scope="row">What it brings</th>
-                  {compareColumns.map((entry, idx) => (
-                    <td key={`ing-${idx}-${entry.id}`} className={idx === 0 ? styles.compareCurrentCol : ""}>
-                      {entry.ingredients}
-                    </td>
-                  ))}
-                </tr>
-                {packLabels.map((label) => (
-                  <tr key={label}>
-                    <th scope="row">{label}</th>
-                    {compareColumns.map((entry, idx) => {
-                      const pack = entry.packSizes.find((p) => p.label === label);
-                      return (
-                        <td key={`${label}-${idx}-${entry.id}`} className={idx === 0 ? styles.compareCurrentCol : ""}>
-                          {pack ? formatPrice(pack.price) : "-"}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p>Pack prices are shown together so you can choose a size that fits your pantry.</p>
-        </section>}
-
-        <section className={styles.relatedSection}>
-          <SectionHeading eyebrow="" title="A few things that go well with it" href="/shop/all" />
-          <div className={styles.productGrid}>{related.map((item) => <ProductCard key={item.id} product={item} compact />)}</div>
-        </section>
         <section className={styles.faqSection}>
           <SectionHeading eyebrow="" title="Questions from the kitchen" />
           <div className={styles.faqList}>
@@ -1610,6 +1958,11 @@ export function ProductPage({ productId }: { productId: string }) {
             <details><summary>How much should I use?</summary><p>Start with a small spoonful and adjust to suit your taste. Amma’s tip above is a good place to begin.</p></details>
             <details><summary>Can I see the full ingredient information?</summary><p>Yes. The complete ingredient and product information is available on the product pack.</p></details>
           </div>
+        </section>
+
+        <section className={styles.relatedSection}>
+          <SectionHeading eyebrow="" title="A few things that go well with it" href="/shop/all" />
+          <div className={styles.productGrid}>{related.map((item) => <ProductCard key={item.id} product={item} compact />)}</div>
         </section>
       </div>
     </div>

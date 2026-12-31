@@ -219,7 +219,10 @@ export function Testimonials() {
               </div>
               <div className="testimonial-quote">
                 <span aria-hidden="true">“</span>
-                <p>{testimonial.quote}</p>
+                <p>
+                  {testimonial.quote}
+                  <span className="testimonial-quote-close" aria-hidden="true">”</span>
+                </p>
                 <small>- {testimonial.by}</small>
               </div>
             </article>

@@ -1,12 +1,31 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { signOutFirebase, subscribeToAuth } from "../lib/firebase-client";
+
+export type SiteAccount = {
+  isAuthenticated: boolean;
+  name: string;
+  email: string;
+  phone: string;
+  photoURL: string;
+};
+
+const EMPTY_ACCOUNT: SiteAccount = {
+  isAuthenticated: false,
+  name: "",
+  email: "",
+  phone: "",
+  photoURL: "",
+};
 
 type SiteContextValue = {
   favorites: string[];
   toggleFavorite: (slug: string) => void;
   cartCount: number;
   wishlistCount: number;
+  account: SiteAccount;
+  signOutAccount: () => void;
   addToCart: () => void;
   ready: boolean;
 };
@@ -17,6 +36,7 @@ export function SiteProviders({ children }: { children: ReactNode }) {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [cartCount, setCartCount] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);
+  const [account, setAccount] = useState<SiteAccount>(EMPTY_ACCOUNT);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -26,6 +46,7 @@ export function SiteProviders({ children }: { children: ReactNode }) {
       let storedFavorites: string[] = [];
       let storedCart = 0;
       let storedWishlist = 0;
+      let storedAccount: SiteAccount = EMPTY_ACCOUNT;
       try {
         const saved = window.localStorage.getItem("ammas-favorite-recipes");
         const shopRaw = window.localStorage.getItem("ammas-recipes-shop-v1");
@@ -34,12 +55,26 @@ export function SiteProviders({ children }: { children: ReactNode }) {
           if (Array.isArray(parsed) && parsed.every((item): item is string => typeof item === "string")) storedFavorites = parsed;
         }
         if (shopRaw) {
-          const shopParsed = JSON.parse(shopRaw) as { items?: { quantity?: number }[]; wishlist?: string[] };
+          const shopParsed = JSON.parse(shopRaw) as {
+            items?: { quantity?: number }[];
+            wishlist?: string[];
+            isAuthenticated?: boolean;
+            profile?: { name?: string; email?: string; phone?: string; photoURL?: string };
+          };
           if (Array.isArray(shopParsed?.items)) {
             storedCart = shopParsed.items.reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0);
           }
           if (Array.isArray(shopParsed?.wishlist)) {
             storedWishlist = shopParsed.wishlist.length;
+          }
+          if (shopParsed?.isAuthenticated) {
+            storedAccount = {
+              isAuthenticated: true,
+              name: shopParsed.profile?.name || "",
+              email: shopParsed.profile?.email || "",
+              phone: shopParsed.profile?.phone || "",
+              photoURL: shopParsed.profile?.photoURL || "",
+            };
           }
         } else {
           const basket = Number(window.localStorage.getItem("ammas-cart-count") ?? 0);
@@ -49,13 +84,29 @@ export function SiteProviders({ children }: { children: ReactNode }) {
         storedFavorites = [];
         storedCart = 0;
         storedWishlist = 0;
+        storedAccount = EMPTY_ACCOUNT;
       }
       setFavorites(storedFavorites);
       setCartCount(storedCart);
       setWishlistCount(storedWishlist);
+      setAccount(storedAccount);
       setReady(true);
     });
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAuth((user) => {
+      if (!user) return;
+      setAccount((prev) => ({
+        isAuthenticated: true,
+        name: user.displayName || prev.name || (user.email ? user.email.split("@")[0] : "Pantry Friend"),
+        email: user.email || prev.email,
+        phone: user.phoneNumber || prev.phone,
+        photoURL: user.photoURL || prev.photoURL,
+      }));
+    });
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -71,12 +122,40 @@ export function SiteProviders({ children }: { children: ReactNode }) {
         setWishlistCount(detail.count);
       }
     }
+    function handleProfileSync(event: Event) {
+      const detail = (event as CustomEvent<Partial<SiteAccount>>).detail;
+      if (detail && typeof detail.isAuthenticated === "boolean") {
+        setAccount({
+          isAuthenticated: detail.isAuthenticated,
+          name: detail.name || "",
+          email: detail.email || "",
+          phone: detail.phone || "",
+          photoURL: detail.photoURL || "",
+        });
+      }
+    }
     window.addEventListener("ammas-cart-sync", handleCartSync);
     window.addEventListener("ammas-wishlist-sync", handleWishlistSync);
+    window.addEventListener("ammas-profile-sync", handleProfileSync);
     return () => {
       window.removeEventListener("ammas-cart-sync", handleCartSync);
       window.removeEventListener("ammas-wishlist-sync", handleWishlistSync);
+      window.removeEventListener("ammas-profile-sync", handleProfileSync);
     };
+  }, []);
+
+  const signOutAccount = useCallback(() => {
+    signOutFirebase().catch(() => {});
+    try {
+      const raw = window.localStorage.getItem("ammas-recipes-shop-v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        parsed.isAuthenticated = false;
+        window.localStorage.setItem("ammas-recipes-shop-v1", JSON.stringify(parsed));
+      }
+    } catch {}
+    setAccount(EMPTY_ACCOUNT);
+    window.dispatchEvent(new CustomEvent("ammas-profile-sync", { detail: EMPTY_ACCOUNT }));
   }, []);
 
   useEffect(() => {
@@ -98,10 +177,12 @@ export function SiteProviders({ children }: { children: ReactNode }) {
         ),
       cartCount,
       wishlistCount,
+      account,
+      signOutAccount,
       addToCart: () => setCartCount((count) => count + 1),
       ready,
     }),
-    [favorites, cartCount, wishlistCount, ready],
+    [favorites, cartCount, wishlistCount, account, signOutAccount, ready],
   );
 
   return <SiteContext.Provider value={value}>{children}</SiteContext.Provider>;
