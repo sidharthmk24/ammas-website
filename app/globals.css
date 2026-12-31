@@ -1252,6 +1252,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .testimonial-quote { position: relative; flex: 1 1 auto; padding: 18px 24px 22px 32px; color: #766464; font-family: var(--font-body); font-size: 18px; line-height: 1.45; display: flex; flex-direction: column; justify-content: space-between; }
 .testimonial-quote > span { position: absolute; top: 13px; left: 12px; color: #a39994; font-size: 26px; line-height: 1; }
 .testimonial-quote p { margin: 0 0 10px; }
+.testimonial-quote { overflow-wrap: anywhere; }
+.testimonials-section[aria-busy="true"] .testimonial-track { min-height: 390px; }
+.testimonials-section .testimonials-bottom[hidden] { display: none; }
 .testimonial-quote-close { color: #a39994; font-size: 24px; line-height: 0; vertical-align: -3px; margin-left: 3px; }
 .testimonial-quote small { display: block; color: var(--green); font-family: var(--font-body); font-size: 18px; font-weight: 600; text-align: right; }
 .testimonials-bottom { position: relative; width: min(89.1%, 1540px); margin: 32px auto 0; display: flex; align-items: center; justify-content: flex-end; }
@@ -2036,6 +2039,41 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+/* Keep the horizontal slider transforms and hover effects independent of the rise. */
+@keyframes home-rise {
+  from { opacity: 0; translate: 0 18px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .home-page .hero-copy > * {
+    animation: home-rise 740ms cubic-bezier(.22, 1, .36, 1) 180ms backwards;
+  }
+  .intro-loader:not(.is-splitting) + .home-page .hero-copy > * {
+    animation-play-state: paused;
+  }
+  .home-page .hero-copy h1 { animation-delay: 280ms; }
+  .home-page .hero-description { animation-delay: 380ms; }
+  .home-page .hero-homemade { animation-delay: 480ms; }
+  .home-page .hero-cta { animation-delay: 580ms; }
+
+  @media (max-width: 767px) {
+    .home-page .hero-copy h1 { animation-delay: 180ms; }
+    .home-page .hero-description { animation-delay: 280ms; }
+    .home-page .hero-promise { animation-delay: 380ms; }
+  }
+
+  [data-home-reveal="waiting"] { opacity: 0; pointer-events: none; }
+  [data-home-reveal="visible"] {
+    animation: home-rise 700ms cubic-bezier(.22, 1, .36, 1) var(--reveal-delay) backwards;
+  }
+  [data-home-reveal]:focus-within,
+  .home-page .hero-copy > :focus-visible {
+    opacity: 1 !important;
+    translate: none !important;
+  }
+}
+
 /* --- Home Page Intro Loader --- */
 html:has(.intro-loader),
 body:has(.intro-loader) {
@@ -2051,6 +2089,12 @@ body:has(.intro-loader) {
 
 .intro-loader.is-splitting {
   pointer-events: none;
+}
+
+@media (scripting: none) {
+  .intro-loader { display: none; }
+  html:has(.intro-loader), body:has(.intro-loader) { overflow: visible; }
+  .home-page .hero-copy > * { animation: none !important; }
 }
 
 .intro-loader-half {

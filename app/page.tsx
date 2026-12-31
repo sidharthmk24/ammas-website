@@ -7,10 +7,11 @@ import { PopularProducts } from "./components/popular-products";
 import { SiteFooter } from "./components/site-footer";
 import { Icon } from "./components/site-icons";
 import { IntroLoader } from "./components/intro-loader";
+import { HomeReveals } from "./components/home-reveals";
 
 export default function HomePage() {
   return (
-    <>
+    <HomeReveals>
       <IntroLoader />
       <main className="home-page">
       <section className="hero-section" aria-labelledby="hero-title">
@@ -41,6 +42,6 @@ export default function HomePage() {
         <Testimonials />
       </main>
       <SiteFooter />
-    </>
+    </HomeReveals>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "
 import Image from "next/image";
 import Link from "next/link";
 import styles from "./admin.module.css";
+import { TestimonialsPanel } from "./testimonials-panel";
 import type {
   DbAuditLog,
   DbCoupon,
@@ -29,6 +30,7 @@ type AdminTab =
   | "leads"
   | "coupons"
   | "reviews"
+  | "testimonials"
   | "users"
   | "audit"
   | "firebase";
@@ -596,6 +598,7 @@ export default function AdminPage() {
             [
               ["overview", "Overview"],
               ["products", `Products (${products.length})`],
+              ["testimonials", "Testimonials"],
               ["orders", `Orders (${orders.length})`],
               ["leads", `Contact Leads (${leads.length})`],
               ["coupons", `Coupons (${coupons.length})`],
@@ -1035,6 +1038,8 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+
+        {activeTab === "testimonials" && <TestimonialsPanel />}
 
         {/* REVIEWS */}
         {activeTab === "reviews" && (

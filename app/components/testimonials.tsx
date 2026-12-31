@@ -3,56 +3,34 @@
 import Image from "next/image";
 import { type CSSProperties, useState, useRef, useCallback, useEffect } from "react";
 
-const testimonials = [
-  {
-    image: "/recipes/mangalorean-egg-roast.jpg",
-    quote: "Loved the Ghee roast masala. So flavourful and delicious, with that lovely homemade taste. Thank you, Amma’s Recipes!",
-    by: "Priyachi",
-    alt: "A bowl of rich Mangalorean ghee roast",
-  },
-  {
-    image: "/recipes/ghee-roast-curry.jpg",
-    quote: "The ghee roast masala is so easy to cook with. It tastes like something we would make at home.",
-    by: "Ananya",
-    alt: "A home-cooked dish made with Amma’s ghee roast masala",
-  },
-  {
-    image: "/recipes/steamed-idlis.jpg",
-    quote: "We tried the idlis with the coconut chutney and loved how fresh and comforting everything tasted.",
-    by: "Meera",
-    alt: "Fresh idlis steaming in a home kitchen",
-  },
-  {
-    image: "/shop/delivery-parcel.jpg",
-    quote: "The parcel arrived neatly tied with jute twine and a fresh herbal seal. It felt like receiving a gift from home.",
-    by: "Kavya",
-    alt: "Carefully wrapped Amma's spice delivery parcel",
-  },
-  {
-    image: "/recipes/ghee-roast-curry.jpg",
-    quote: "The aroma of roasted spices brought back fond memories of Sunday lunches at home. Absolutely authentic!",
-    by: "Rohit",
-    alt: "Home-cooked South Indian feast with Amma's spices",
-  },
-  {
-    image: "/recipes/steamed-idlis.jpg",
-    quote: "Pure ingredients and zero preservatives. You can truly taste the difference and care in every bite.",
-    by: "Deepa",
-    alt: "Steaming hot idlis with freshly made chutney",
-  },
-];
+import type { TestimonialSection } from "@/app/lib/testimonial-content";
+import { TestimonialCard } from "./testimonial-card";
 
-const TOTAL_UNIQUE = testimonials.length; // 6
-// Triplicate the list for a seamless, infinite looping carousel
-const REPEATED_TESTIMONIALS = [...testimonials, ...testimonials, ...testimonials];
-
+// A small buffer at each end covers the viewport while the carousel wraps.
+const BUFFER = 6;
 // Step is card width + track gap
 const CARD_STEP_DESKTOP = 390; // 360px card + 30px gap
 const CARD_STEP_MOBILE = 296;  // 280px card + 16px gap
 
 export function Testimonials() {
-  // Start in the middle copy (index 6 maps to testimonial item 0)
-  const [currentIndex, setCurrentIndex] = useState(TOTAL_UNIQUE);
+  const [section, setSection] = useState<TestimonialSection | null>(null);
+  const items = section?.items ?? [];
+  const count = items.length;
+  const [currentIndex, setCurrentIndex] = useState(BUFFER);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/testimonials", { signal: controller.signal, cache: "no-store" })
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
+      .then(setSection)
+      .catch(() => {
+        if (!controller.signal.aborted) setSection({ title: "", items: [] });
+      });
+    return () => controller.abort();
+  }, []);
   const [withTransition, setWithTransition] = useState(true);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -78,14 +56,14 @@ export function Testimonials() {
   const handleTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || e.propertyName !== "transform") return;
 
-    if (currentIndex >= TOTAL_UNIQUE * 2) {
+    if (currentIndex >= BUFFER + count) {
       // Reached or passed set 2 -> silently normalize back to set 1
       setWithTransition(false);
-      setCurrentIndex((curr) => curr - TOTAL_UNIQUE);
-    } else if (currentIndex < TOTAL_UNIQUE) {
+      setCurrentIndex((curr) => curr - count);
+    } else if (currentIndex < BUFFER) {
       // Reached below set 1 -> silently normalize back to set 1
       setWithTransition(false);
-      setCurrentIndex((curr) => curr + TOTAL_UNIQUE);
+      setCurrentIndex((curr) => curr + count);
     }
   };
 
@@ -104,16 +82,16 @@ export function Testimonials() {
 
   // Gentle auto-play that pauses when hovered or actively dragged
   useEffect(() => {
-    if (isHovered || isDragging) return;
+    if (count < 2 || isHovered || isDragging || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const interval = setInterval(() => {
       next();
     }, 5000);
     return () => clearInterval(interval);
-  }, [isHovered, isDragging, next]);
+  }, [count, isHovered, isDragging, next]);
 
   // Touch and drag handlers (infinite with no boundary limits)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || count < 2) return;
     startXRef.current = e.clientX;
     currentDragRef.current = 0;
     isDraggingRef.current = true;
@@ -151,6 +129,7 @@ export function Testimonials() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (count < 2) return;
     if (e.key === "ArrowLeft") {
       previous();
     } else if (e.key === "ArrowRight") {
@@ -158,15 +137,16 @@ export function Testimonials() {
     }
   };
 
-  const desktopOffset = -(currentIndex * CARD_STEP_DESKTOP) + dragOffset;
-  const mobileOffset = -(currentIndex * CARD_STEP_MOBILE) + dragOffset;
-
-  // Currently focused testimonial in the canonical 0..TOTAL_UNIQUE-1 domain
-  const activeTestimonialIndex = ((currentIndex % TOTAL_UNIQUE) + TOTAL_UNIQUE) % TOTAL_UNIQUE;
+  if (section && !count) return null;
+  const index = count === 1 ? 0 : currentIndex;
+  const desktopOffset = -(index * CARD_STEP_DESKTOP) + dragOffset;
+  const mobileOffset = -(index * CARD_STEP_MOBILE) + dragOffset;
+  const total = count > 1 ? count + 2 * BUFFER : count;
 
   return (
     <section
       className="testimonials-section"
+      aria-busy={!section}
       aria-labelledby="testimonials-title"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -175,7 +155,7 @@ export function Testimonials() {
         <div className="testimonial-doodle testimonial-doodle-left" aria-hidden="true">
           <Image src="/figma/27efa.svg" alt="" fill sizes="44px" />
         </div>
-        <h2 id="testimonials-title">A Taste They Keep Coming Back To</h2>
+        <h2 id="testimonials-title">{section?.title}</h2>
         <div className="testimonial-doodle testimonial-doodle-right" aria-hidden="true">
           <Image src="/figma/2ade2.svg" alt="" fill sizes="44px" />
         </div>
@@ -186,7 +166,7 @@ export function Testimonials() {
         role="region"
         aria-label="Customer testimonials"
         aria-live="polite"
-        tabIndex={0}
+        tabIndex={count > 1 ? 0 : -1}
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -199,42 +179,25 @@ export function Testimonials() {
           transition: withTransition && !isDragging ? undefined : "none",
         } as CSSProperties}
       >
-        {REPEATED_TESTIMONIALS.map((testimonial, index) => {
-          const isSelected = (index % TOTAL_UNIQUE) === activeTestimonialIndex;
+        {Array.from({ length: total }, (_, slide) => {
+          const position = ((slide - BUFFER) % count + count) % count;
           return (
-            <article
-              key={`${testimonial.by}-${index}`}
-              className={`testimonial-card ${isSelected ? "selected-testimonial" : ""}`}
-              aria-roledescription="slide"
-              aria-label={`${(index % TOTAL_UNIQUE) + 1} of ${TOTAL_UNIQUE}`}
-            >
-              <div className="testimonial-image">
-                <Image
-                  src={testimonial.image}
-                  alt={testimonial.alt}
-                  fill
-                  sizes="(max-width: 767px) 250px, 320px"
-                  draggable={false}
-                />
-              </div>
-              <div className="testimonial-quote">
-                <span aria-hidden="true">“</span>
-                <p>
-                  {testimonial.quote}
-                  <span className="testimonial-quote-close" aria-hidden="true">”</span>
-                </p>
-                <small>- {testimonial.by}</small>
-              </div>
-            </article>
+            <TestimonialCard
+              key={slide}
+              item={items[position]}
+              selected={slide === index}
+              position={`${position + 1} of ${count}`}
+            />
           );
         })}
       </div>
 
-      <div className="testimonials-bottom">
+      <div className="testimonials-bottom" hidden={count < 2}>
         <div className="testimonials-arrows carousel-arrows" aria-label="Testimonials carousel navigation">
           <button
             type="button"
             onClick={previous}
+            disabled={count < 2}
             aria-label="Previous testimonial"
           >
             <span aria-hidden="true">←</span>
@@ -242,6 +205,7 @@ export function Testimonials() {
           <button
             type="button"
             onClick={next}
+            disabled={count < 2}
             aria-label="Next testimonial"
           >
             <span aria-hidden="true">→</span>

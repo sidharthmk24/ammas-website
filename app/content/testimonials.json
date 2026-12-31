@@ -1,0 +1,473 @@
+{
+  "title": "A Taste They Keep Coming Back To",
+  "items": [
+    {
+      "id": "story-33",
+      "image": "/testimonials/33.jpg",
+      "alt": "Fish curry masala & fish fry paste",
+      "quote": "Thank you for the lip-smacking fish curry masala and fish fry paste!",
+      "by": "@mallya_kavitha",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-42",
+      "image": "/testimonials/42.jpg",
+      "alt": "Idlis",
+      "quote": "The idlis were fluffy, soft and tasty. Definitely worth trying!",
+      "by": "@spices_n_stereo",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-04",
+      "image": "/testimonials/04.jpg",
+      "alt": "Veg keema rice",
+      "quote": "I loved the taste and aroma of the veg keema rice I made with Amma’s multipurpose masala, without onion or garlic.",
+      "by": "@kavitha_she_noy",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-18",
+      "image": "/testimonials/18.jpg",
+      "alt": "Kadle curry",
+      "quote": "I made kadle curry with Amma’s masala and roasted coconut milk. It turned out really well and tasted great.",
+      "by": "Tagged · @suchithrashakthinagar",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-16",
+      "image": "/testimonials/16.jpg",
+      "alt": "Rasam powder",
+      "quote": "I usually don’t like rasam powder, but I loved this one. The spices were just right.",
+      "by": "Tagged · @anishajk7",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-41",
+      "image": "/testimonials/41.jpg",
+      "alt": "Multipurpose masala",
+      "quote": "Amma’s masala made this so easy to cook, and it was delicious!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-31",
+      "image": "/testimonials/31.jpg",
+      "alt": "Kalthappam & chicken curry",
+      "quote": "I loved the combination of kalthappam and chicken curry. So good!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-35",
+      "image": "/testimonials/35.jpg",
+      "alt": "Chicken curry paste",
+      "quote": "I loved the chicken curry gravy. It goes really well with kori roti.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-24",
+      "image": "/testimonials/24.jpg",
+      "alt": "Kozhikodan thenga varatharacha curry",
+      "quote": "I made traditional Kozhikodan curry with Amma’s masala for dinner. The aroma was wonderful.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-03",
+      "image": "/testimonials/03.jpg",
+      "alt": "Jeera rice & tawa paneer",
+      "quote": "The jeera rice and tawa paneer were a great lunch combo. My daughter loved the paneer.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-06",
+      "image": "/testimonials/06.jpg",
+      "alt": "Rasam powder",
+      "quote": "The rasam tasted just like temple-style rasam. It was awesome!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-49",
+      "image": "/testimonials/49.jpg",
+      "alt": "Kerala-style chicken porichathu",
+      "quote": "The chicken porichathu tasted amazing. Everyone at home loved it.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-26",
+      "image": "/testimonials/26.jpg",
+      "alt": "Curry powder",
+      "quote": "The mix of sweet and savoury spices gave my curry a distinctive flavour and an extra kick.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-38",
+      "image": "/testimonials/38.jpg",
+      "alt": "Food & delivery",
+      "quote": "Thank you for the prompt delivery. The food was excellent, both in taste and quantity.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-43",
+      "image": "/testimonials/43.jpg",
+      "alt": "Appam",
+      "quote": "The appam was soft and tasty. The kids finished everything, and we’d love to have it again.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-32",
+      "image": "/testimonials/32.jpg",
+      "alt": "Mutton dry roast",
+      "quote": "The mutton dry roast with multipurpose masala was delicious!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-05",
+      "image": "/testimonials/05.jpg",
+      "alt": "Paneer masala",
+      "quote": "My paneer masala turned out delicious with the multipurpose powder.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-12",
+      "image": "/testimonials/12.jpg",
+      "alt": "Rasam & sambar",
+      "quote": "The rasam was so tasty, and the sambar was awesome too.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-28",
+      "image": "/testimonials/28.jpg",
+      "alt": "Kadle balyaar",
+      "quote": "Your masala powder was superb in kadle balyaar. It’s a classic Kudla recipe worth trying.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-15",
+      "image": "/testimonials/15.jpg",
+      "alt": "A taste of Nandini Hotel",
+      "quote": "This was so good. It brought back memories of Nandini Hotel.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-30",
+      "image": "/testimonials/30.jpg",
+      "alt": "Egg & potato curries",
+      "quote": "The egg curry with chicken curry masala smelled so good, I made myself a potato version with extra chillies.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-17",
+      "image": "/testimonials/17.jpg",
+      "alt": "Sambar powder",
+      "quote": "The sambar was tasty and colourful.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-47",
+      "image": "/testimonials/47.jpg",
+      "alt": "Chicken curry & appam",
+      "quote": "I loved the chicken curry and appam. The blend of spices was just right.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-02",
+      "image": "/testimonials/02.jpg",
+      "alt": "Dinner plate",
+      "quote": "Thank you, Priya, for a delicious dinner!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-13",
+      "image": "/testimonials/13.jpg",
+      "alt": "Kalthappam & chicken curry",
+      "quote": "The kalthappam and chicken curry were super!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-23",
+      "image": "/testimonials/23.jpg",
+      "alt": "Unni appam",
+      "quote": "The unni appam tasted great!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-44",
+      "image": "/testimonials/44.jpg",
+      "alt": "Idlis",
+      "quote": "Beautifully white, fluffy idlis!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-45",
+      "image": "/testimonials/45.jpg",
+      "alt": "Weekly home-cooked meal",
+      "quote": "This was so good, Priya. Happy tummy and a satisfied soul!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-46",
+      "image": "/testimonials/46.jpg",
+      "alt": "Foxtail millet idlis",
+      "quote": "Fluffy, healthy awesomeness!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-48",
+      "image": "/testimonials/48.jpg",
+      "alt": "Amma’s meal",
+      "quote": "Thank you so much, Priya. This was super. I loved it!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-52",
+      "image": "/testimonials/52.jpg",
+      "alt": "Chicken curry",
+      "quote": "I made it with country chicken. It turned out superb!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-07",
+      "image": "/testimonials/07.jpg",
+      "alt": "Fish curry paste",
+      "quote": "The fish curry paste was delicious!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-01",
+      "image": "/testimonials/01.jpg",
+      "alt": "Dahi paneer quesadilla",
+      "quote": "Dahi paneer quesadilla made with Amma’s multipurpose masala.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-08",
+      "image": "/testimonials/08.jpg",
+      "alt": "Egg curry",
+      "quote": "Egg curry made with Amma’s multipurpose masala.",
+      "by": "Tagged · @rashmi_pai_kamath",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-09",
+      "image": "/testimonials/09.jpg",
+      "alt": "Potato & broccoli sabzi",
+      "quote": "Potato and broccoli sabzi made with Amma’s multipurpose masala.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-10",
+      "image": "/testimonials/10.jpg",
+      "alt": "Masala parathas",
+      "quote": "Masala parathas made with Amma’s multipurpose masala.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-11",
+      "image": "/testimonials/11.jpg",
+      "alt": "Masala parathas",
+      "quote": "I used your multipurpose masala in parathas today. They turned out great!",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-14",
+      "image": "/testimonials/14.jpg",
+      "alt": "Mathi mulakittathu",
+      "quote": "Mathi mulakittathu made with Amma’s chilli paste.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-19",
+      "image": "/testimonials/19.jpg",
+      "alt": "Green peas curry",
+      "quote": "Green peas curry made with Amma’s multipurpose masala.",
+      "by": "Tagged · @suchithrashakthinagar",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-20",
+      "image": "/testimonials/20.jpg",
+      "alt": "Green peas curry & neer dosa",
+      "quote": "I paired neer dosa with green peas curry made with Amma’s magical masala powder.",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-21",
+      "image": "/testimonials/21.jpg",
+      "alt": "Egg masala",
+      "quote": "Egg masala made with Amma’s multipurpose masala powder.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-22",
+      "image": "/testimonials/22.jpg",
+      "alt": "Kadala curry & puttu",
+      "quote": "I served puttu with kadala curry made using Amma’s multipurpose masala. 👌",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-25",
+      "image": "/testimonials/25.jpg",
+      "alt": "Multipurpose masala",
+      "quote": "Your masala 😋😋😋",
+      "by": "",
+      "kind": "reaction",
+      "published": true
+    },
+    {
+      "id": "story-27",
+      "image": "/testimonials/27.jpg",
+      "alt": "Multipurpose masala",
+      "quote": "A customer’s dish made with Amma’s multipurpose masala.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-29",
+      "image": "/testimonials/29.jpg",
+      "alt": "Prawn rava fry",
+      "quote": "Prawn rava fry made with Amma’s chilli paste.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-34",
+      "image": "/testimonials/34.jpg",
+      "alt": "Thondekaai vepudu",
+      "quote": "I made thondekaai vepudu with Amma’s multipurpose masala powder. 👌",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-36",
+      "image": "/testimonials/36.jpg",
+      "alt": "Rasam powder",
+      "quote": "Wow! 👌👌👌",
+      "by": "",
+      "kind": "reaction",
+      "published": true
+    },
+    {
+      "id": "story-37",
+      "image": "/testimonials/37.jpg",
+      "alt": "Kundal masala curry",
+      "quote": "Kundal masala curry made with the multipurpose masala powder.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-39",
+      "image": "/testimonials/39.jpg",
+      "alt": "Appam & egg drop curry",
+      "quote": "I made appam and egg drop curry with your masala. 😍",
+      "by": "",
+      "kind": "review",
+      "published": true
+    },
+    {
+      "id": "story-40",
+      "image": "/testimonials/40.jpg",
+      "alt": "Curry with green peas",
+      "quote": "The customer shared two photos of a curry with green peas.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-50",
+      "image": "/testimonials/50.jpg",
+      "alt": "Amma’s spice blend",
+      "quote": "Amma’s masala with a heart-eyes emoji in the post.",
+      "by": "@mallu_barfly",
+      "kind": "caption",
+      "published": true
+    },
+    {
+      "id": "story-51",
+      "image": "/testimonials/51.jpg",
+      "alt": "Curry in a clay pot",
+      "quote": "Curry served in a clay pot.",
+      "by": "",
+      "kind": "caption",
+      "published": true
+    }
+  ]
+}
