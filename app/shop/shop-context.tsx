@@ -202,6 +202,13 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     const frame = window.requestAnimationFrame(() => {
       const loaded = readState();
       setState({ ...loaded, couponDiscount: loaded.couponDiscount ?? 0 });
+      try {
+        const cachedRatings = window.sessionStorage.getItem("ammas-product-ratings-v1");
+        if (cachedRatings) {
+          const parsed = JSON.parse(cachedRatings) as Record<string, { average: number; count: number }>;
+          if (parsed && typeof parsed === "object") setProductRatings(parsed);
+        }
+      } catch {}
       setHydrated(true);
     });
     return () => window.cancelAnimationFrame(frame);
@@ -278,6 +285,9 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           };
         }
         setProductRatings(computed);
+        try {
+          window.sessionStorage.setItem("ammas-product-ratings-v1", JSON.stringify(computed));
+        } catch {}
       })
       .catch(() => {});
   }, []);
@@ -360,6 +370,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const addToCart = useCallback(
     (productId: string, packSize: string, quantity = 1) => {
+      if (!state.isAuthenticated) {
+        pendingActionRef.current = { type: "cart", productId, packSize, quantity };
+        setLoginModalOpen(true);
+        return;
+      }
       setState((current) => {
         const existing = current.items.find((item) => item.productId === productId && item.packSize === packSize);
         const items = existing
@@ -372,7 +387,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         return { ...current, items };
       });
     },
-    []
+    [state.isAuthenticated]
   );
 
   const setQuantity = useCallback((productId: string, packSize: string, quantity: number) => {

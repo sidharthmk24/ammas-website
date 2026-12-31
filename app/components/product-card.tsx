@@ -22,7 +22,7 @@ export type PantryProduct = {
 };
 
 export function ProductCard({ product }: { product: PantryProduct }) {
-  const { items, addToCart } = useShop();
+  const { items, addToCart, isAuthenticated } = useShop();
   const router = useRouter();
   const packSize = product.size.includes("250") ? "250 g" : "500 g";
   const inCart = items.some((i) => i.productId === product.slug && i.packSize === packSize);
@@ -65,6 +65,10 @@ export function ProductCard({ product }: { product: PantryProduct }) {
     if (addPhase !== "idle") return;
     if (inCart) {
       openCartOrNavigate((href) => router.push(href));
+      return;
+    }
+    if (!isAuthenticated) {
+      addToCart(product.slug, packSize, 1);
       return;
     }
     setAddPhase("adding");
@@ -185,7 +189,7 @@ export function ProductCard({ product }: { product: PantryProduct }) {
             </span>
           )}
         </div>
-        <span className="pantry-size">{product.size}</span>
+        <span className="pantry-size">{product.size.replace(/(\d+)\s*gm\b/i, "$1 g")}</span>
         <span className="pantry-price">₹{product.price}</span>
         <button
           className={`pantry-add ${inCart ? "is-added" : ""} ${addPhase === "adding" ? "is-adding" : ""} ${addPhase === "just-added" ? "is-just-added" : ""}`}

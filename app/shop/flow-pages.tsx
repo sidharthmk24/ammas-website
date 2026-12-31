@@ -158,24 +158,14 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 export function CheckoutPage() {
-  const { items, subtotal, discount, shipping, total, placeOrder, hydrated, profile, saveProfile, servicePin, saveServicePin, isAuthenticated } = useShop();
+  const { items, subtotal, discount, shipping, total, placeOrder, hydrated, profile, saveProfile, servicePin, saveServicePin, isAuthenticated, openLoginModal } = useShop();
   const router = useRouter();
-  const [loginMode, setLoginMode] = useState<"guest" | "otp" | "google">("guest");
-  const [name, setName] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("Razorpay");
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState("");
-  const [deliverySlot, setDeliverySlot] = useState("Any time, please");
+  const [deliverySlot] = useState("Any time, please");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [nameTouched, setNameTouched] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
-  const [emailTouched, setEmailTouched] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [otpFeedback, setOtpFeedback] = useState("");
   const [pin, setPin] = useState("");
   const [pinTouched, setPinTouched] = useState(false);
   const [pinChecked, setPinChecked] = useState(false);
@@ -184,71 +174,13 @@ export function CheckoutPage() {
   const [pinPlaces, setPinPlaces] = useState<string[]>([]);
   const [locatingPin, setLocatingPin] = useState(false);
   const [notifications, setNotifications] = useState({ sms: true, email: true, whatsapp: false });
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2>(1);
   const [stepError, setStepError] = useState("");
 
-  useEffect(() => {
-    if (hydrated && isAuthenticated && step === 1) {
-      setStep(2);
-    }
-  }, [hydrated, isAuthenticated, step]);
-
   const effectivePhone = phoneTouched ? phone : (phone || profile.phone);
-  const effectiveName = nameTouched ? name : (name || profile.name);
-  const effectiveEmail = emailTouched ? email : (email || profile.email);
+  const effectiveName = profile.name || (profile.email ? profile.email.split("@")[0] : "Pantry Friend");
+  const effectiveEmail = profile.email;
   const effectivePin = pinTouched ? pin : (pin || profile.pincode || servicePin);
-
-  async function handleSendCheckoutOtp() {
-    if (!effectivePhone.trim()) return;
-    setOtpLoading(true);
-    setOtpFeedback("");
-    try {
-      const res = await fetch("/api/auth/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: effectivePhone }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setOtpSent(true);
-        setOtpFeedback(data.message || "Verification code sent.");
-        if (data.verificationCode) {
-          setOtp(data.verificationCode);
-        }
-      } else {
-        setOtpFeedback(data.error || "Failed to send code.");
-      }
-    } catch {
-      setOtpFeedback("Network error while sending verification code.");
-    } finally {
-      setOtpLoading(false);
-    }
-  }
-
-  async function handleVerifyCheckoutOtp() {
-    if (!otp.trim()) return;
-    setOtpLoading(true);
-    setOtpFeedback("");
-    try {
-      const res = await fetch("/api/auth/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: effectivePhone, code: otp, name: effectiveName }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setOtpVerified(true);
-        setOtpFeedback("✓ Phone number verified successfully.");
-      } else {
-        setOtpVerified(false);
-        setOtpFeedback(data.error || "Invalid or expired code.");
-      }
-    } catch {
-      setOtpFeedback("Network error while verifying code.");
-    } finally {
-      setOtpLoading(false);
-    }
-  }
 
   async function lookupPinDetails(targetPin: string) {
     if (!/^[1-9][0-9]{5}$/.test(targetPin)) {
@@ -349,36 +281,12 @@ export function CheckoutPage() {
     );
   }
 
-  function goToStep2() {
+  function goToPayment() {
     setStepError("");
-    if (!effectiveName.trim()) {
-      setStepError("Please enter your full name.");
-      return;
-    }
     if (!/^[+0-9 ()-]{8,18}$/.test(effectivePhone.trim())) {
-      setStepError("Please enter a valid mobile number.");
+      setStepError("Please enter a valid mobile number for delivery updates.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail.trim())) {
-      setStepError("Please enter a valid email address.");
-      return;
-    }
-    if (loginMode === "otp" && !otpVerified) {
-      setStepError("Please verify your phone number with the OTP code to continue.");
-      return;
-    }
-    saveProfile({
-      ...profile,
-      name: effectiveName.trim(),
-      phone: effectivePhone.trim(),
-      email: effectiveEmail.trim(),
-    });
-    setStep(2);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function goToStep3() {
-    setStepError("");
     if (!profile.address.trim()) {
       setStepError("Please enter your street address.");
       return;
@@ -396,10 +304,10 @@ export function CheckoutPage() {
       return;
     }
     saveServicePin(effectivePin);
-    saveProfile({ ...profile, pincode: effectivePin });
+    saveProfile({ ...profile, phone: effectivePhone.trim(), pincode: effectivePin });
     setPinChecked(true);
     setPinMessage("PIN confirmed. Fast express courier coverage available.");
-    setStep(3);
+    setStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -455,19 +363,13 @@ export function CheckoutPage() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPaymentError("");
-    if (step !== 3) {
-      if (step === 1) goToStep2();
-      else goToStep3();
-      return;
-    }
-    if (loginMode === "otp" && !otpVerified) {
-      setOtpFeedback("Please verify your phone number using the OTP code before placing the order.");
-      setStep(1);
+    if (step !== 2) {
+      goToPayment();
       return;
     }
     if (!/^[1-9][0-9]{5}$/.test(effectivePin)) {
       setPinMessage("Check the delivery PIN before placing your order.");
-      setStep(2);
+      setStep(1);
       return;
     }
 
@@ -565,25 +467,31 @@ export function CheckoutPage() {
   }
 
   if (!hydrated) return <div className={styles.flowPage}><div className={styles.contentWidth}><div className={styles.loadingBox}>Getting checkout ready…</div></div></div>;
+  if (!isAuthenticated) {
+    return (
+      <div className={styles.flowPage}>
+        <div className={styles.contentWidth}>
+          <Breadcrumbs items={[{ label: "Checkout" }]} />
+          <div className={styles.emptyBag}>
+            <h2>Sign in to continue to checkout.</h2>
+            <p>Sign in to your Amma’s Recipes account to confirm your delivery address and place an order.</p>
+            <button type="button" className={styles.buttonPrimary} onClick={openLoginModal}>
+              Sign in / Create account →
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (items.length === 0) {
     return <div className={styles.flowPage}><div className={styles.contentWidth}><Breadcrumbs items={[{ label: "Checkout" }]} /><div className={styles.emptyBag}><h2>Your bag is ready when you are.</h2><p>Add a pantry favourite before continuing to checkout.</p><Link className={styles.buttonPrimary} href="/shop/all">Browse the pantry</Link></div></div></div>;
   }
 
-  const checkoutStepsList = isAuthenticated
-    ? [
-        { num: 2 as const, displayNum: 1, title: "Delivery", subtitle: "Address & PIN" },
-        { num: 3 as const, displayNum: 2, title: "Payment", subtitle: "Pay & confirm" },
-      ]
-    : [
-        { num: 1 as const, displayNum: 1, title: "Your details", subtitle: "Contact & sign-in" },
-        { num: 2 as const, displayNum: 2, title: "Delivery", subtitle: "Address & PIN" },
-        { num: 3 as const, displayNum: 3, title: "Payment", subtitle: "Pay & confirm" },
-      ];
-  const currentDisplayStep = isAuthenticated ? Math.max(1, step - 1) : step;
-  const totalDisplaySteps = checkoutStepsList.length;
-  const progressPercent = isAuthenticated
-    ? currentDisplayStep === 1 ? 0 : 100
-    : step === 1 ? 0 : step === 2 ? 50 : 100;
+  const checkoutStepsList = [
+    { num: 1 as const, title: "Delivery", subtitle: "Address & PIN" },
+    { num: 2 as const, title: "Payment", subtitle: "Pay & confirm" },
+  ];
+  const progressPercent = step === 1 ? 0 : 100;
 
   return (
     <div className={styles.flowPage}>
@@ -593,14 +501,14 @@ export function CheckoutPage() {
           <div>
             <h1>Let’s get it to your home.</h1>
           </div>
-          <span className={styles.checkoutStepCounter}>Step {currentDisplayStep} of {totalDisplaySteps}</span>
+          <span className={styles.checkoutStepCounter}>Step {step} of 2</span>
         </div>
 
         <div className={styles.checkoutProgressWrap} aria-label="Checkout progress">
           <div className={styles.checkoutProgressTrack} aria-hidden="true">
             <div className={styles.checkoutProgressFill} style={{ width: `${progressPercent}%` }} />
           </div>
-          <ol className={`${styles.checkoutProgressSteps} ${isAuthenticated ? styles.checkoutProgressTwo : ""}`}>
+          <ol className={`${styles.checkoutProgressSteps} ${styles.checkoutProgressTwo}`}>
             {checkoutStepsList.map((item) => {
               const isDone = step > item.num;
               const isCurrent = step === item.num;
@@ -621,7 +529,7 @@ export function CheckoutPage() {
                     aria-current={isCurrent ? "step" : undefined}
                   >
                     <span className={styles.checkoutProgressBadge}>
-                      {isDone ? "✓" : `0${item.displayNum}`}
+                      {isDone ? "✓" : `0${item.num}`}
                     </span>
                     <span className={styles.checkoutProgressMeta}>
                       <strong>{item.title}</strong>
@@ -636,51 +544,13 @@ export function CheckoutPage() {
 
         <form className={styles.checkoutLayout} onSubmit={submitOrder}>
           <div className={styles.checkoutForms}>
-            {step === 1 && !isAuthenticated && (
+            {step === 1 && (
               <section className={`${styles.checkoutCard} ${styles.checkoutStepPanel}`}>
                 <div className={styles.checkoutSectionTitle}>
                   <span>01</span>
                   <div>
-                    <h2>Your details</h2>
-                    <p>Choose a quick sign-in or continue as a guest.</p>
-                  </div>
-                </div>
-                <div className={styles.checkoutAuthModes} role="group" aria-label="Choose checkout sign-in">
-                  <button type="button" className={loginMode === "guest" ? styles.optionSelected : ""} onClick={() => setLoginMode("guest")}>Continue as guest</button>
-                  <button type="button" className={loginMode === "otp" ? styles.optionSelected : ""} onClick={() => setLoginMode("otp")}>Phone OTP</button>
-                  <button type="button" className={loginMode === "google" ? styles.optionSelected : ""} onClick={() => setLoginMode("google")}>Google sign-in</button>
-                </div>
-                {loginMode === "otp" && (
-                  <div className={styles.otpPanel}>
-                    <div className={styles.otpRow}><label>Mobile number<input type="tel" inputMode="tel" autoComplete="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setOtpVerified(false); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label><button className={styles.buttonOutline} type="button" onClick={handleSendCheckoutOtp} disabled={otpLoading || !/^[+0-9 ()-]{8,18}$/.test(effectivePhone)}>{otpLoading ? "Sending..." : "Send code"}</button></div>
-                    {otpSent && <div className={styles.otpRow}><label>One-time code<input inputMode="numeric" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} placeholder="6-digit code" /></label><button className={styles.buttonOutline} type="button" onClick={handleVerifyCheckoutOtp} disabled={otpLoading || !otp}>{otpLoading ? "Verifying..." : otpVerified ? "Verified ✓" : "Verify code"}</button></div>}
-                    <p className={otpVerified ? styles.formSuccess : styles.formHint} role="status">{otpFeedback || (otpVerified ? "Phone verified successfully." : "Enter phone number and click Send code.")}</p>
-                  </div>
-                )}
-                {loginMode === "google" && <p className={styles.formHint} role="status">Google sign-in is shown as a preview here. Continue with the profile details below.</p>}
-                <div className={styles.formGrid}>
-                  <label>Full name<input name="name" autoComplete="name" value={effectiveName} onChange={(event) => { setName(event.target.value); setNameTouched(true); setStepError(""); }} placeholder="Your name" required /></label>
-                  <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setOtpVerified(false); setStepError(""); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label>
-                  <label className={styles.formWide}>Email address<input name="email" type="email" autoComplete="email" value={effectiveEmail} onChange={(event) => { setEmail(event.target.value); setEmailTouched(true); setStepError(""); }} placeholder="you@example.com" required /></label>
-                </div>
-                <p className={styles.guestNote}>{loginMode === "guest" ? "Checking out as a guest is easy. Your order history stays in this browser preview." : "Your details are saved to this browser preview for order updates."}</p>
-                {stepError && <p className={styles.checkoutStepError} role="alert">{stepError}</p>}
-                <div className={styles.checkoutStepActions}>
-                  <Link href="/cart" className={styles.buttonOutline}>← Back to bag</Link>
-                  <button type="button" className={styles.buttonPrimary} onClick={goToStep2}>
-                    Continue to delivery →
-                  </button>
-                </div>
-              </section>
-            )}
-
-            {step === 2 && (
-              <section className={`${styles.checkoutCard} ${styles.checkoutStepPanel}`}>
-                <div className={styles.checkoutSectionTitle}>
-                  <span>{isAuthenticated ? "01" : "02"}</span>
-                  <div>
                     <h2>Where should we bring it?</h2>
-                    <p>Enter your PIN code first to auto-fill your city, state, and local area.</p>
+                    <p>Enter your PIN code to auto-fill your city, state, and local area.</p>
                   </div>
                 </div>
 
@@ -757,29 +627,24 @@ export function CheckoutPage() {
                   <label>City<input name="city" autoComplete="address-level2" value={profile.city} onChange={(event) => { saveProfile({ ...profile, city: event.target.value }); setStepError(""); }} placeholder="City" required /></label>
                   <label>State<input name="state" autoComplete="address-level1" value={profile.state} onChange={(event) => { saveProfile({ ...profile, state: event.target.value }); setStepError(""); }} placeholder="State" required /></label>
                   <label className={styles.formWide}>Street address<input name="address" autoComplete="street-address" value={profile.address} onChange={(event) => { saveProfile({ ...profile, address: event.target.value }); setStepError(""); }} placeholder="House number, building and street" required /></label>
-                  <label className={styles.formWide}>Area or landmark <small>Optional</small><input name="landmark" value={profile.landmark} onChange={(event) => saveProfile({ ...profile, landmark: event.target.value })} placeholder="Locality, apartment or nearby landmark" /></label>
+                  <label>Area or landmark <small>Optional</small><input name="landmark" value={profile.landmark} onChange={(event) => saveProfile({ ...profile, landmark: event.target.value })} placeholder="Locality, apartment or nearby landmark" /></label>
+                  <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" value={effectivePhone} onChange={(event) => { setPhone(event.target.value); setPhoneTouched(true); setStepError(""); }} placeholder="+91 98765 43210" pattern="[+0-9 ()-]{8,18}" required /></label>
                 </div>
 
                 {stepError && <p className={styles.checkoutStepError} role="alert">{stepError}</p>}
                 <div className={styles.checkoutStepActions}>
-                  {isAuthenticated ? (
-                    <Link href="/cart" className={styles.buttonOutline}>← Back to bag</Link>
-                  ) : (
-                    <button type="button" className={styles.buttonOutline} onClick={() => { setStepError(""); setStep(1); }}>
-                      ← Back
-                    </button>
-                  )}
-                  <button type="button" className={styles.buttonPrimary} onClick={goToStep3}>
+                  <Link href="/cart" className={styles.buttonOutline}>← Back to bag</Link>
+                  <button type="button" className={styles.buttonPrimary} onClick={goToPayment}>
                     Continue to payment →
                   </button>
                 </div>
               </section>
             )}
 
-            {step === 3 && (
+            {step === 2 && (
               <section className={`${styles.checkoutCard} ${styles.checkoutStepPanel}`}>
                 <div className={styles.checkoutSectionTitle}>
-                  <span>{isAuthenticated ? "02" : "03"}</span>
+                  <span>02</span>
                   <div>
                     <h2>Choose how to pay</h2>
                     <p>Pay securely online with Razorpay or choose Cash on delivery.</p>
@@ -792,7 +657,7 @@ export function CheckoutPage() {
                     <strong>{effectiveName} · {effectivePhone}</strong>
                     <span>{profile.address}{profile.landmark ? `, ${profile.landmark}` : ""}, {profile.city}, {profile.state} – {effectivePin}</span>
                   </div>
-                  <button type="button" className={styles.checkoutEditBtn} onClick={() => setStep(2)}>Change</button>
+                  <button type="button" className={styles.checkoutEditBtn} onClick={() => setStep(1)}>Change</button>
                 </div>
 
                 <div className={styles.paymentOptions}>
@@ -830,7 +695,7 @@ export function CheckoutPage() {
                 </div>
 
                 <div className={styles.checkoutStepActions}>
-                  <button type="button" className={styles.buttonOutline} onClick={() => { setStepError(""); setStep(2); }}>
+                  <button type="button" className={styles.buttonOutline} onClick={() => { setStepError(""); setStep(1); }}>
                     ← Back
                   </button>
                   <button className={styles.buttonPrimary} type="submit" disabled={paymentLoading}>

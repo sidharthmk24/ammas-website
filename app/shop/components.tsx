@@ -943,7 +943,7 @@ export function ProductCard({
   compact?: boolean;
   preferredPackLabel?: string;
 }) {
-  const { items, addToCart, wishlist, toggleWishlist, getProductRating } = useShop();
+  const { items, addToCart, wishlist, toggleWishlist, getProductRating, isAuthenticated } = useShop();
   const rating = getProductRating(product.name);
   const router = useRouter();
   const firstPack =
@@ -997,6 +997,10 @@ export function ProductCard({
     if (addPhase !== "idle") return;
     if (isInCart) {
       openCartOrNavigate((href) => router.push(href));
+      return;
+    }
+    if (!isAuthenticated) {
+      addToCart(product.id, firstPack.label);
       return;
     }
     setAddPhase("adding");
@@ -1539,7 +1543,7 @@ function CompareDropdown({
 }
 
 export function ProductPage({ productId }: { productId: string }) {
-  const { items, addToCart, wishlist, toggleWishlist, servicePin, saveServicePin, getProduct, products: liveProducts } = useShop();
+  const { items, addToCart, wishlist, toggleWishlist, servicePin, saveServicePin, getProduct, products: liveProducts, isAuthenticated } = useShop();
   const product = getProduct(productId);
   const router = useRouter();
   const [packSize, setPackSize] = useState(product?.packSizes[1].label ?? "500 g");
@@ -1708,6 +1712,10 @@ export function ProductPage({ productId }: { productId: string }) {
   const related = liveProducts.filter((item) => item.id !== product.id && product.pairsWith.includes(item.name)).slice(0, 3);
 
   function addAndShowBag(goToCart: boolean) {
+    if (!isAuthenticated) {
+      addToCart(productId, selectedPack.label, quantity);
+      return;
+    }
     if (isAdding) return;
     setIsAdding(true);
     window.setTimeout(() => {
@@ -1943,6 +1951,10 @@ export function ProductPage({ productId }: { productId: string }) {
                   className={styles.buttonPrimary}
                   type="button"
                   onClick={() => {
+                    if (!isAuthenticated) {
+                      addToCart(productId, selectedPack.label, quantity);
+                      return;
+                    }
                     if (!isProductInCart) {
                       addToCart(productId, selectedPack.label, quantity);
                     }

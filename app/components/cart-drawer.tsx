@@ -7,6 +7,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { formatPrice } from "../shop/data";
 import { ShopProvider, useShop } from "../shop/shop-context";
 
+const FREE_DELIVERY_MINIMUM = 499;
+
 export function openCartOrNavigate(navigate: (href: string) => void) {
   if (typeof window !== "undefined" && window.innerWidth >= 768) {
     window.dispatchEvent(new CustomEvent("ammas-open-cart"));
@@ -123,6 +125,19 @@ export function CartDrawer() {
           </div>
         ) : (
           <>
+            <div className="cart-drawer-delivery-progress">
+              <div className="cart-drawer-delivery-copy">
+                <span>
+                  {subtotal >= FREE_DELIVERY_MINIMUM
+                    ? "You’ve unlocked free delivery!"
+                    : `Add ${formatPrice(Math.max(0, FREE_DELIVERY_MINIMUM - subtotal))} more for free delivery`}
+                </span>
+                <span>{Math.min(100, Math.round((subtotal / FREE_DELIVERY_MINIMUM) * 100))}%</span>
+              </div>
+              <div className="cart-drawer-delivery-track">
+                <span style={{ width: `${Math.min(100, Math.round((subtotal / FREE_DELIVERY_MINIMUM) * 100))}%` }} />
+              </div>
+            </div>
             <div className="cart-drawer-items">
               {items.map((item) => {
                 const product = getProduct(item.productId);
