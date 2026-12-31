@@ -98,12 +98,20 @@ export function SiteProviders({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
       if (!user) return;
+      let storedPhoto = "";
+      try {
+        const shopRaw = window.localStorage.getItem("ammas-recipes-shop-v1");
+        if (shopRaw) {
+          const parsed = JSON.parse(shopRaw) as { profile?: { photoURL?: string } };
+          storedPhoto = parsed?.profile?.photoURL || "";
+        }
+      } catch {}
       setAccount((prev) => ({
         isAuthenticated: true,
         name: user.displayName || prev.name || (user.email ? user.email.split("@")[0] : "Pantry Friend"),
         email: user.email || prev.email,
         phone: user.phoneNumber || prev.phone,
-        photoURL: user.photoURL || prev.photoURL,
+        photoURL: user.photoURL || prev.photoURL || storedPhoto,
       }));
     });
     return () => unsubscribe();

@@ -531,13 +531,7 @@ export function LoginModal({ open, onClose }: { open?: boolean; onClose?: () => 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, closeLoginModal, onClose]);
 
-  useEffect(() => {
-    if (open && isAuthenticated) {
-      onClose?.();
-    }
-  }, [open, isAuthenticated, onClose]);
-
-  if (!isOpen || isAuthenticated) return null;
+  if (!isOpen || (open === undefined && isAuthenticated)) return null;
 
   return (
     <div className={styles.loginModalOverlay} onClick={handleClose}>
@@ -591,14 +585,14 @@ export function LoginModal({ open, onClose }: { open?: boolean; onClose?: () => 
             ✕
           </button>
 
-          <EmailAuthForm />
+          <EmailAuthForm onSuccess={onClose} />
         </div>
       </div>
     </div>
   );
 }
 
-export function EmailAuthForm({ page = false }: { page?: boolean }) {
+export function EmailAuthForm({ page = false, onSuccess }: { page?: boolean; onSuccess?: () => void }) {
   const { login } = useShop();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -646,6 +640,9 @@ export function EmailAuthForm({ page = false }: { page?: boolean }) {
         name: user.displayName || name || undefined,
         photoURL: photoURL || user.photoURL || undefined,
       });
+      if (onSuccess) {
+        window.setTimeout(() => onSuccess(), 0);
+      }
     } catch (err) {
       setError(formatFirebaseAuthError(err));
     } finally {

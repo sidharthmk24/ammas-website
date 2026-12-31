@@ -335,7 +335,7 @@ export function SiteHeader() {
           )}
         </nav>
       )}
-      {loginModalOpen && !account.isAuthenticated && (
+      {loginModalOpen && (
         <ShopProvider>
           <LoginModal open={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
         </ShopProvider>
