@@ -8,7 +8,7 @@ import { EmailAuthForm } from "../components";
 import { formatPrice } from "../data";
 import { resizeProfilePhoto } from "../../lib/profile-photo";
 import { useShop, type ShopperProfile, type ShopOrder } from "../shop-context";
-import { checkDelivery, preview } from "../storefront";
+import { preview } from "../storefront";
 import styles from "./account.module.css";
 
 const sections = [
@@ -174,30 +174,6 @@ function Favourites() {
   );
 }
 
-function PinCheck() {
-  const { servicePin, saveServicePin } = useShop();
-  const [message, setMessage] = useState("");
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const result = checkDelivery(servicePin);
-    setMessage(typeof result === "string" ? result : (preview ? "Demo delivery" : "Estimated delivery") + " to " + result.pin + " · " + result.date);
-  }
-  return (
-    <form className={styles.pin} onSubmit={submit}>
-      <h3>Check delivery</h3>
-      <div>
-        <input aria-label="Delivery PIN code" inputMode="numeric" maxLength={6} placeholder="6-digit PIN code"
-          value={servicePin} onChange={event => {
-            saveServicePin(event.target.value.replace(/\D/g, ""));
-            setMessage("");
-          }} />
-        <button type="submit" className={styles.primary}>Check PIN</button>
-      </div>
-      <p role="status">{message || (preview ? "Try a sample PIN such as 575001 or 560001." : "Enter a PIN code to estimate delivery.")}</p>
-    </form>
-  );
-}
-
 function Profile() {
   const { profile, saveProfile, saveServicePin } = useShop();
   const [draft, setDraft] = useState<ShopperProfile | null>(null);
@@ -293,7 +269,6 @@ function Profile() {
         <button type="button" onClick={() => { setDraft(profile); setMessage(""); }}><Icon name="pencil" /> Edit details</button>
         <span role="status">{message}</span>
       </div>
-      <PinCheck />
     </>
   );
 }

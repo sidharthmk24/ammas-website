@@ -59,6 +59,7 @@ export default function AdminPage() {
   // Login form state
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -499,63 +500,119 @@ export default function AdminPage() {
   if (!authenticated) {
     return (
       <div className={styles.loginWrap}>
-        <div className={styles.loginCard}>
-          <div className={styles.loginBrand}>
-            <Image
-              src="/figma/logo-black.svg"
-              alt="Amma's Recipes"
-              width={116}
-              height={79}
-              style={{ width: "auto", height: "44px" }}
-              priority
-            />
+        <aside className={styles.loginShowcase}>
+          <div className={styles.loginShowcaseTop}>
+            <div className={styles.loginBrand}>
+              <Image
+                src="/figma/logo-black.svg"
+                alt="Amma's Recipes"
+                width={116}
+                height={79}
+                priority
+              />
+            </div>
+            <span className={styles.loginEnvBadge}>Admin CMS</span>
           </div>
-          <h1>Admin CMS Login</h1>
-          <p>Sign in with your administrator credentials to manage products, orders, and leads.</p>
 
-          <form className={styles.loginForm} onSubmit={handleLogin}>
-            <div className={styles.formField}>
-              <label htmlFor="admin-email">Admin Email</label>
-              <input
-                id="admin-email"
-                type="email"
-                required
-                placeholder="admin@ammasrecipes.com"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-              />
+          <div className={styles.loginShowcaseBody}>
+            <span className={styles.loginEyebrowLight}>Kitchen Operations</span>
+            <h2>Manage the pantry with care.</h2>
+            <p>
+              Keep small-batch products, live customer orders, verified reviews, and kitchen desk enquiries in sync.
+            </p>
+            <div className={styles.loginFeatureGrid}>
+              <div className={styles.loginFeatureCard}>
+                <strong>Catalog &amp; Packs</strong>
+                <span>Pricing, stock &amp; gallery photos</span>
+              </div>
+              <div className={styles.loginFeatureCard}>
+                <strong>Orders &amp; Dispatch</strong>
+                <span>Track stages &amp; courier PINs</span>
+              </div>
+              <div className={styles.loginFeatureCard}>
+                <strong>Reviews &amp; Leads</strong>
+                <span>Approve feedback &amp; enquiries</span>
+              </div>
             </div>
-            <div className={styles.formField}>
-              <label htmlFor="admin-password">Password</label>
-              <input
-                id="admin-password"
-                type="password"
-                required
-                placeholder="Enter admin password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-              />
-            </div>
+          </div>
 
-            {loginError && <p className={styles.loginError}>{loginError}</p>}
+          <div className={styles.loginShowcaseFoot}>
+            <Link href="/" className={styles.loginStoreLink}>
+              ← Back to Storefront
+            </Link>
+            <span>Small-batch • Born From Home</span>
+          </div>
+        </aside>
 
-            <button type="submit" className={styles.submitBtn} disabled={loginLoading}>
-              {loginLoading ? "Signing in…" : "Sign in to CMS"}
-            </button>
-          </form>
+        <main className={styles.loginPanel}>
+          <div className={styles.loginCard}>
+            <span className={styles.loginEyebrow}>Administrator Access</span>
+            <h1>Sign in to CMS</h1>
+            <p>Enter your administrator credentials to open the workspace.</p>
 
-          {usingDefaultCreds && (
-            <div className={styles.loginDevHint}>
-              <strong>Default Local Dev Credentials:</strong>
-              <br />
-              Email: <code>admin@ammasrecipes.com</code>
-              <br />
-              Password: <code>Ammas@2026</code>
-              <br />
-              <small>Configure <code>ADMIN_EMAIL</code> &amp; <code>ADMIN_PASSWORD</code> in <code>.env.local</code>.</small>
-            </div>
-          )}
-        </div>
+            <form className={styles.loginForm} onSubmit={handleLogin}>
+              <div className={styles.formField}>
+                <label htmlFor="admin-email">Admin Email</label>
+                <input
+                  id="admin-email"
+                  type="email"
+                  required
+                  placeholder="admin@ammasrecipes.com"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                />
+              </div>
+              <div className={styles.formField}>
+                <label htmlFor="admin-password">Password</label>
+                <div className={styles.loginPasswordWrap}>
+                  <input
+                    id="admin-password"
+                    type={showLoginPassword ? "text" : "password"}
+                    required
+                    placeholder="Enter admin password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={styles.loginPasswordToggle}
+                    onClick={() => setShowLoginPassword((prev) => !prev)}
+                    aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                  >
+                    {showLoginPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+              </div>
+
+              {loginError && <p className={styles.loginError} role="alert">{loginError}</p>}
+
+              <button type="submit" className={styles.submitBtn} disabled={loginLoading}>
+                {loginLoading ? "Signing in…" : "Sign in to CMS →"}
+              </button>
+            </form>
+
+            {usingDefaultCreds && (
+              <div className={styles.loginDevHint}>
+                <div className={styles.loginDevHintHead}>
+                  <strong>Local Dev Credentials</strong>
+                  <button
+                    type="button"
+                    className={styles.loginFillBtn}
+                    onClick={() => {
+                      setLoginEmail("admin@ammasrecipes.com");
+                      setLoginPassword("Ammas@2026");
+                      setLoginError("");
+                    }}
+                  >
+                    Fill
+                  </button>
+                </div>
+                <span><code>admin@ammasrecipes.com</code> &bull; <code>Ammas@2026</code></span>
+                <small>Set <code>ADMIN_EMAIL</code> &amp; <code>ADMIN_PASSWORD</code> in <code>.env.local</code>.</small>
+              </div>
+            )}
+          </div>
+        </main>
       </div>
     );
   }
